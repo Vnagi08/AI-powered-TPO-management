@@ -2,7 +2,6 @@ import { ScoreSchema, type ResumeData, type ResumeScore } from "@tpo/shared";
 import { gemini } from "../../ai/clients/geminiClient.js";
 import { SCORING_RUBRIC_PROMPT } from "../../ai/prompts/scoring-rubric.v2.js";
 import { wrapUntrustedResume } from "../../ai/prompts/untrustedResume.js";
-import { env } from "../../config/env.js";
 import { logger } from "../../config/logger.js";
 
 const RESPONSE_SHAPE_INSTRUCTIONS = `Respond with ONLY a JSON object (no markdown, no commentary) matching exactly this shape:
@@ -17,9 +16,10 @@ const RESPONSE_SHAPE_INSTRUCTIONS = `Respond with ONLY a JSON object (no markdow
 export async function scoreResumeAgainstJob(
   jdText: string,
   resumeParsed: ResumeData,
+  model: string,
 ): Promise<ResumeScore | null> {
   const response = await gemini.models.generateContent({
-    model: env.AI_SCREENING_MODEL,
+    model,
     contents: `Job Description:\n${jdText}\n\nCandidate Resume Data:\n${wrapUntrustedResume(JSON.stringify(resumeParsed))}`,
     config: {
       systemInstruction: `${SCORING_RUBRIC_PROMPT}\n\n${RESPONSE_SHAPE_INSTRUCTIONS}`,

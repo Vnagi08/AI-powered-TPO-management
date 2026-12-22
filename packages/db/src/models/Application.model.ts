@@ -17,6 +17,9 @@ const applicationSchema = new Schema(
     resumeId: { type: Schema.Types.ObjectId, ref: "Resume", required: true },
     status: { type: String, enum: APPLICATION_STATUSES, default: "applied" },
     aiScreeningResultId: { type: Schema.Types.ObjectId, ref: "AiScreeningResult" },
+    // Unset until screening is first requested. Separate from status, which tracks hiring progress.
+    screeningStatus: { type: String, enum: ["pending", "done", "failed"] },
+    screeningError: { type: String },
   },
   { timestamps: true },
 );

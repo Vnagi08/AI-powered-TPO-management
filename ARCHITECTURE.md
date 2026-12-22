@@ -470,6 +470,7 @@ GET    /students/:id/profile
 PATCH  /students/:id/profile              (self or admin)
 POST   /students/:id/resumes              (upload, multipart)
 GET    /students/:id/resumes
+POST   /students/:id/resumes/:resumeId/retry  (self or admin — re-queue a failed parse)
 DELETE /students/:id/resumes/:resumeId
 
 POST   /companies                          (tpo_admin)
@@ -604,6 +605,7 @@ REDIS_URL=                        # consumer connection
 
 GEMINI_API_KEY=
 AI_SCREENING_MODEL=gemini-3.6-flash
+AI_FALLBACK_MODEL=                # optional — used on a job's last attempt
 AI_MAX_RESUMES_PER_BATCH=200      # hard safety cap — see §14 recommendations
 GEMINI_EMBEDDING_MODEL=gemini-embedding-2
 

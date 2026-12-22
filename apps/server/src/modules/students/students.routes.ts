@@ -8,6 +8,7 @@ import {
   addResumeHandler,
   getProfileHandler,
   listResumesHandler,
+  retryResumeParseHandler,
   upsertProfileHandler,
 } from "./students.controller.js";
 
@@ -26,3 +27,4 @@ studentsRouter.patch(
 // See ARCHITECTURE.md §7.2/§13.
 studentsRouter.post("/:id/resumes", uploadResume.single("resume"), asyncHandler(addResumeHandler));
 studentsRouter.get("/:id/resumes", asyncHandler(listResumesHandler));
+studentsRouter.post("/:id/resumes/:resumeId/retry", asyncHandler(retryResumeParseHandler));

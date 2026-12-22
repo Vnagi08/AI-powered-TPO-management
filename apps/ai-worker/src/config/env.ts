@@ -8,6 +8,10 @@ const envSchema = z.object({
 
   GEMINI_API_KEY: z.string().min(1),
   AI_SCREENING_MODEL: z.string().default("gemini-3.6-flash"),
+  // Optional: used for extraction and scoring on a job's last attempt, in case the main
+  // model is overloaded. Embeddings always use GEMINI_EMBEDDING_MODEL, because vectors
+  // from different models can't be compared.
+  AI_FALLBACK_MODEL: z.string().optional(),
   AI_MAX_RESUMES_PER_BATCH: z.coerce.number().default(200),
 
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-2"),

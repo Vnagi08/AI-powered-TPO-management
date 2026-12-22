@@ -149,12 +149,34 @@ export async function triggerScreeningForJob(jobId: string, companyId: string | 
     aiScreeningResultId: { $exists: false },
   }).limit(MAX_RESUMES_PER_SCREENING_BATCH);
 
-  for (const application of applications) {
-    await screenApplicationQueue.add("screen-application", {
-      applicationId: application._id.toString(),
-      jobId: job._id.toString(),
-      resumeId: application.get("resumeId").toString(),
+  const unscreened = {
+    _id: { $in: applications.map((a) => a._id) },
+    aiScreeningResultId: { $exists: false },
+  };
+  await Application.updateMany(unscreened, {
+    $set: { screeningStatus: "pending" },
+    $unset: { screeningError: "" },
+  });
+
+  try {
+    // Deduplicated per application, so screening again while a job is still waiting to
+    // retry doesn't score the same applicant twice.
+    await screenApplicationQueue.addBulk(
+      applications.map((application) => ({
+        name: "screen-application",
+        data: {
+          applicationId: application._id.toString(),
+          jobId: job._id.toString(),
+          resumeId: application.get("resumeId").toString(),
+        },
+        opts: { deduplication: { id: application._id.toString() } },
+      })),
+    );
+  } catch (err) {
+    await Application.updateMany(unscreened, {
+      $set: { screeningStatus: "failed", screeningError: "Could not start screening. Please try again." },
     });
+    throw err;
   }
 
   return { enqueued: applications.length };

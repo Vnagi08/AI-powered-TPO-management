@@ -31,6 +31,9 @@ const resumeSchema = new Schema(
     embedding: { type: [Number], select: false },
     embeddingModel: { type: String },
     parsedAt: { type: Date },
+    // Unset on resumes uploaded before this field existed.
+    parseStatus: { type: String, enum: ["pending", "parsed", "failed"] },
+    parseError: { type: String },
   },
   { timestamps: true },
 );

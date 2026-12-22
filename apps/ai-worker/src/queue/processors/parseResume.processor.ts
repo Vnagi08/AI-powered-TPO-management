@@ -23,7 +23,7 @@ function buildFixtureResumeData(text: string): ResumeData {
   };
 }
 
-export async function processParseResume(data: ParseResumeJobData): Promise<void> {
+export async function processParseResume(data: ParseResumeJobData, model: string): Promise<void> {
   const resume = await Resume.findById(data.resumeId);
   if (!resume) {
     logger.warn({ resumeId: data.resumeId }, "Resume not found, skipping parse job");
@@ -44,10 +44,10 @@ export async function processParseResume(data: ParseResumeJobData): Promise<void
       "DRY_RUN enabled — using fixture extraction instead of calling Gemini",
     );
   } else {
-    parsedData = await extractResumeData(text);
+    parsedData = await extractResumeData(text, model);
     if (!parsedData) {
-      logger.error({ resumeId: data.resumeId }, "Gemini structured extraction returned no parsed output");
-      return;
+      // Throw so BullMQ retries: returning would complete the job and leave the resume unparsed.
+      throw new Error("Gemini structured extraction returned no parsed output");
     }
   }
 
@@ -59,6 +59,8 @@ export async function processParseResume(data: ParseResumeJobData): Promise<void
   resume.set("parsedText", text);
   resume.set("parsedData", parsedData);
   resume.set("parsedAt", new Date());
+  resume.set("parseStatus", "parsed");
+  resume.set("parseError", undefined);
   resume.set("embedding", embedding);
   resume.set("embeddingModel", env.DRY_RUN ? "dry-run-fixture" : env.GEMINI_EMBEDDING_MODEL);
   await resume.save();

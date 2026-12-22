@@ -30,15 +30,15 @@ function buildFixtureScore(requiredSkills: string[], candidateSkills: string[]):
   };
 }
 
-export async function processScreenApplication(data: ScreenApplicationJobData): Promise<void> {
+export async function processScreenApplication(data: ScreenApplicationJobData, model: string): Promise<void> {
   const [application, job, resume] = await Promise.all([
     Application.findById(data.applicationId),
     Job.findById(data.jobId),
     Resume.findById(data.resumeId),
   ]);
 
-  if (!application || !job || !resume?.parsedData) {
-    logger.warn({ data }, "Missing application/job/parsed resume data, skipping screening job");
+  if (!application || !job || !resume) {
+    logger.warn({ data }, "Missing application/job/resume, skipping screening job");
     return;
   }
 
@@ -47,14 +47,18 @@ export async function processScreenApplication(data: ScreenApplicationJobData): 
     return;
   }
 
+  // Throw so BullMQ retries: the resume may still be parsing, or waiting on its own retries.
+  if (!resume.get("parsedAt")) {
+    throw new Error("Resume has not been parsed yet");
+  }
+
   const resumeData = resume.parsedData as ResumeData;
   const score = env.DRY_RUN
     ? buildFixtureScore(job.get("requiredSkills"), resumeData.skills)
-    : await scoreResumeAgainstJob(job.get("jdText"), resumeData);
+    : await scoreResumeAgainstJob(job.get("jdText"), resumeData, model);
 
   if (!score) {
-    logger.error({ applicationId: data.applicationId }, "AI scoring returned no parsed output");
-    return;
+    throw new Error("AI scoring returned no parsed output");
   }
 
   const result = await AiScreeningResult.create({
@@ -62,11 +66,13 @@ export async function processScreenApplication(data: ScreenApplicationJobData): 
     jobId: job._id,
     resumeId: resume._id,
     ...score,
-    modelUsed: env.DRY_RUN ? "dry-run-fixture" : env.AI_SCREENING_MODEL,
+    modelUsed: env.DRY_RUN ? "dry-run-fixture" : model,
     promptVersion: SCORING_PROMPT_VERSION,
   });
 
   application.set("aiScreeningResultId", result._id);
+  application.set("screeningStatus", "done");
+  application.set("screeningError", undefined);
   if (application.get("status") === "applied") {
     application.set("status", "screening");
   }
