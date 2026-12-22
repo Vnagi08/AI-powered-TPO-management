@@ -1,5 +1,5 @@
 import { Job } from "@tpo/db";
-import type { CreateJobInput, UpdateJobInput } from "@tpo/shared";
+import type { CreateJobInput, PaginationInput, UpdateJobInput } from "@tpo/shared";
 import { AppError } from "../../middleware/errorHandler.js";
 import { assertDemoScope, demoFilter } from "../../utils/demo.js";
 
@@ -13,12 +13,20 @@ export async function createJob(companyId: string, postedBy: string, input: Crea
   return Job.create({ ...input, companyId, postedBy, status: "draft", ...(isDemo && { isDemo }) });
 }
 
-export async function listJobs(filters: JobListFilters, isDemo: boolean) {
+export async function listJobs(filters: JobListFilters, isDemo: boolean, { page, limit }: PaginationInput) {
   const query: Record<string, unknown> = demoFilter(isDemo);
   if (filters.status) query.status = filters.status;
   if (filters.companyId) query.companyId = filters.companyId;
   if (filters.department) query.eligibleDepartments = filters.department;
-  return Job.find(query).sort({ createdAt: -1 });
+  const [items, total] = await Promise.all([
+    // _id breaks ties, so a job can't appear on two pages.
+    Job.find(query)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    Job.countDocuments(query),
+  ]);
+  return { items, page, limit, total };
 }
 
 export async function getJobById(id: string, isDemo: boolean) {

@@ -149,6 +149,7 @@ describe("demo restrictions", () => {
       await as(session).post(`/jobs/${real.jobId}/publish`).expect(403);
       await as(session).post(`/jobs/${real.jobId}/screen`).expect(403);
       await as(session).patch(`/applications/${real.applicationId}/status`, { status: "rejected" }).expect(403);
+      await as(session).post(`/applications/${real.applicationId}/rescore`).expect(403);
     }
     await as(admin).patch(`/companies/${real.companyId}/verify`, { verifiedByAdmin: true }).expect(403);
 
@@ -174,7 +175,7 @@ describe("demo restrictions", () => {
       as(admin).get("/analytics/placements"),
       as(recruiter).post("/search/resumes", { query: "Node.js", limit: 50 }),
     ]);
-    expect(jobs.body.jobs.length).toBeGreaterThan(0);
+    expect(jobs.body.items.length).toBeGreaterThan(0);
     expect(search.body.results).toHaveLength(10);
     expect(placements.body.totalStudents).toBe(10);
     for (const res of [jobs, companies, placements, search]) {
@@ -187,7 +188,7 @@ describe("demo restrictions", () => {
     const demoJob = await Job.findOne({ isDemo: true, status: "open" });
     const demoStudent = await User.findOne({ isDemo: true, role: "student" });
 
-    expect((await as(real.student).get("/jobs")).body.jobs).toHaveLength(1);
+    expect((await as(real.student).get("/jobs")).body.items).toHaveLength(1);
     expect((await as(real.admin).get("/companies")).body.companies).toHaveLength(1);
     expect((await as(real.admin).get("/analytics/placements")).body.totalStudents).toBe(1);
     const search = await as(real.admin).post("/search/resumes", { query: "Node.js", limit: 50 });
@@ -196,17 +197,23 @@ describe("demo restrictions", () => {
     await as(real.student).post(`/jobs/${demoJob!.id}/applications`, { resumeId: real.resumeId }).expect(404);
     await as(real.admin).get(`/students/${demoStudent!.id}/profile`).expect(404);
     await as(real.admin).patch(`/jobs/${demoJob!.id}`, { title: "x" }).expect(404);
+    const demoApplication = await Application.findOne({ isDemo: true, aiScreeningResultId: { $exists: true } });
+    await as(real.admin).post(`/applications/${demoApplication!.id}/rescore`).expect(404);
   });
 
-  it("caps AI screening for the shared account", async () => {
+  it("caps AI screening and rescoring together for the shared account", async () => {
     const recruiter = await loginAs("recruiter");
     const job = await Job.findOne({ isDemo: true, title: "Backend Engineer" });
     const screen = () => as(recruiter).post(`/jobs/${job!.id}/screen`);
 
     expect((await screen().expect(202)).body.enqueued).toBe(2);
     expect(screenApplicationQueue.addBulk).toHaveBeenCalled();
-    for (let i = 0; i < 4; i++) await screen().expect(202);
+    const scored = await Application.findOne({ jobId: job!._id, aiScreeningResultId: { $exists: true } });
+    const rescore = () => as(recruiter).post(`/applications/${scored!.id}/rescore`);
+    for (let i = 0; i < 2; i++) await screen().expect(202);
+    for (let i = 0; i < 2; i++) await rescore().expect(202);
     await screen().expect(429);
+    await rescore().expect(429);
   });
 });
 
@@ -236,7 +243,7 @@ describe("using the demo", () => {
     const recruiter = await loginAs("recruiter");
     const job = await Job.findOne({ isDemo: true, title: "Backend Engineer" });
     const res = await as(recruiter).get(`/jobs/${job!.id}/applications`).expect(200);
-    expect(res.body.applications[0]).toMatchObject({
+    expect(res.body.items[0]).toMatchObject({
       studentId: { fullName: "Aarav Sharma" },
       aiScreeningResultId: { matchScore: 92 },
     });

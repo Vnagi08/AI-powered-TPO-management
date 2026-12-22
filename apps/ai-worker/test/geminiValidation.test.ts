@@ -5,6 +5,8 @@ import { useTestDb } from "../../../test/db.js";
 import { gemini } from "../src/ai/clients/geminiClient.js";
 import { extractResumeData } from "../src/pipeline/extraction/extractResumeData.js";
 import { scoreResumeAgainstJob } from "../src/pipeline/scoring/scoreResumeAgainstJob.js";
+import type { Job as QueueJob } from "bullmq";
+import { recordFinalFailure } from "../src/queue/recordFailure.js";
 import { processParseResume } from "../src/queue/processors/parseResume.processor.js";
 import { processScreenApplication } from "../src/queue/processors/screenApplication.processor.js";
 
@@ -147,5 +149,48 @@ describe("processScreenApplication", () => {
     const application = await Application.findById(data.applicationId);
     expect(application?.get("aiScreeningResultId")).toEqual(result?._id);
     expect(application?.get("screeningStatus")).toBe("done");
+  });
+
+  describe("rescoring", () => {
+    async function createScored() {
+      const data = await createApplication();
+      reply(JSON.stringify(score));
+      await processScreenApplication(data, "model");
+      await Application.updateOne({ _id: data.applicationId }, { screeningStatus: "pending" });
+      generate.mockClear();
+      return { ...data, rescore: true };
+    }
+    const results = () => AiScreeningResult.find();
+
+    it("replaces the result without adding a second one, and only once", async () => {
+      const data = await createScored();
+      reply(JSON.stringify({ ...score, matchScore: 30, matchedSkills: [], recommendation: "not_a_fit" }));
+      await processScreenApplication(data, "new-model");
+      await processScreenApplication(data, "new-model"); // the same job delivered twice
+
+      expect(generate).toHaveBeenCalledOnce();
+      expect(await results()).toMatchObject([{ matchScore: 30, recommendation: "not_a_fit", modelUsed: "new-model" }]);
+      const application = await Application.findById(data.applicationId);
+      expect(application?.get("screeningStatus")).toBe("done");
+      expect(application?.get("aiScreeningResultId")).toEqual((await results())[0]!._id);
+    });
+
+    it("keeps the old result while retrying and after the last failure", async () => {
+      const data = await createScored();
+      reply("not json");
+      await expect(processScreenApplication(data, "model")).rejects.toThrow(/no parsed output/);
+      await recordFinalFailure({ queueName: "screen-application", data } as QueueJob, new Error("x"));
+
+      expect(await results()).toMatchObject([{ matchScore: 85 }]);
+      const application = await Application.findById(data.applicationId);
+      expect(application?.get("screeningStatus")).toBe("failed");
+      expect(application?.get("aiScreeningResultId")).toBeDefined();
+    });
+
+    it("still skips a scored applicant for a normal screening job", async () => {
+      const data = await createScored();
+      await processScreenApplication({ ...data, rescore: undefined }, "model");
+      expect(generate).not.toHaveBeenCalled();
+    });
   });
 });

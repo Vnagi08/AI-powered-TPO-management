@@ -35,7 +35,7 @@ export async function recordFinalFailure(job: Job, err: Error): Promise<void> {
   } else if (job.queueName === QUEUE_NAMES.SCREEN_APPLICATION) {
     const { applicationId } = job.data as ScreenApplicationJobData;
     await Application.updateOne(
-      { _id: applicationId, aiScreeningResultId: null },
+      { _id: applicationId, screeningStatus: { $ne: "done" } },
       { $set: { screeningStatus: "failed", screeningError: message } },
     );
   }

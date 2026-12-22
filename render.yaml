@@ -16,8 +16,8 @@ services:
       npm run build --workspace=packages/db &&
       npm run build --workspace=apps/server &&
       npm run build --workspace=apps/ai-worker
-    # The worker runs in the background; Render tracks the API process.
-    startCommand: node apps/ai-worker/dist/worker.js & node apps/server/dist/server.js
+    # Runs the API and the worker. If either exits, both stop and Render restarts the service.
+    startCommand: node scripts/start.mjs
     healthCheckPath: /health
     envVars:
       # Both processes

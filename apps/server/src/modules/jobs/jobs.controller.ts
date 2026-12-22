@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
-import type { CreateJobInput, UpdateJobInput } from "@tpo/shared";
+import { paginationSchema, type CreateJobInput, type UpdateJobInput } from "@tpo/shared";
+import { parseQuery } from "../../middleware/validate.js";
 import { getRecruiterCompanyId } from "../recruiters/recruiters.service.js";
 import { getParam } from "../../utils/params.js";
 import * as jobsService from "./jobs.service.js";
@@ -35,8 +36,7 @@ export async function listJobsHandler(req: Request, res: Response): Promise<void
     filters.status = "open";
   }
 
-  const jobs = await jobsService.listJobs(filters, req.user!.isDemo);
-  res.json({ jobs });
+  res.json(await jobsService.listJobs(filters, req.user!.isDemo, parseQuery(paginationSchema, req)));
 }
 
 export async function getJobHandler(req: Request, res: Response): Promise<void> {

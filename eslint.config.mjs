@@ -8,7 +8,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["apps/server/**", "apps/ai-worker/**", "packages/**", "*.{ts,mjs}"],
+    files: ["apps/server/**", "apps/ai-worker/**", "packages/**", "scripts/**", "*.{ts,mjs}"],
     languageOptions: { globals: globals.node },
   },
   {

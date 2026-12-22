@@ -1,11 +1,13 @@
 import { Router } from "express";
 import { updateApplicationStatusSchema } from "@tpo/shared";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { demoScreeningLimit } from "../../middleware/demo.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import {
   getAiResultHandler,
   listMyApplicationsHandler,
+  rescoreApplicationHandler,
   updateApplicationStatusHandler,
 } from "./applications.controller.js";
 
@@ -18,6 +20,12 @@ applicationsRouter.patch(
   "/:id/status",
   validateBody(updateApplicationStatusSchema),
   asyncHandler(updateApplicationStatusHandler),
+);
+applicationsRouter.post(
+  "/:id/rescore",
+  requireRole("recruiter", "tpo_admin"),
+  demoScreeningLimit,
+  asyncHandler(rescoreApplicationHandler),
 );
 applicationsRouter.get("/:id/ai-result", asyncHandler(getAiResultHandler));
 

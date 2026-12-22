@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
-import type { ApplyToJobInput, UpdateApplicationStatusInput } from "@tpo/shared";
+import { paginationSchema, type ApplyToJobInput, type UpdateApplicationStatusInput } from "@tpo/shared";
+import { parseQuery } from "../../middleware/validate.js";
 import { getRecruiterCompanyId } from "../recruiters/recruiters.service.js";
 import { getParam } from "../../utils/params.js";
 import * as applicationsService from "./applications.service.js";
@@ -28,12 +29,13 @@ export async function listMyApplicationsHandler(req: Request, res: Response): Pr
 
 export async function listApplicantsForJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const applications = await applicationsService.listApplicantsForJob(
+  const result = await applicationsService.listApplicantsForJob(
     getParam(req, "id"),
     companyId,
     req.user!.isDemo,
+    parseQuery(paginationSchema, req),
   );
-  res.json({ applications });
+  res.json(result);
 }
 
 export async function screenJobHandler(req: Request, res: Response): Promise<void> {
@@ -44,6 +46,12 @@ export async function screenJobHandler(req: Request, res: Response): Promise<voi
     req.user!.isDemo,
   );
   res.status(202).json(result);
+}
+
+export async function rescoreApplicationHandler(req: Request, res: Response): Promise<void> {
+  const companyId = await resolveCompanyScope(req);
+  const application = await applicationsService.rescoreApplication(getParam(req, "id"), companyId, req.user!.isDemo);
+  res.status(202).json({ application });
 }
 
 export async function getAiResultHandler(req: Request, res: Response): Promise<void> {

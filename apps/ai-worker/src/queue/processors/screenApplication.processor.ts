@@ -42,7 +42,11 @@ export async function processScreenApplication(data: ScreenApplicationJobData, m
     return;
   }
 
-  if (application.get("aiScreeningResultId")) {
+  // "pending" is set when a rescore is requested and cleared once it's saved, so a job that
+  // runs twice doesn't score twice.
+  const previousResultId = application.get("aiScreeningResultId");
+  const isRescore = data.rescore === true && application.get("screeningStatus") === "pending";
+  if (previousResultId && !isRescore) {
     logger.info({ applicationId: data.applicationId }, "Already screened, skipping");
     return;
   }
@@ -61,7 +65,7 @@ export async function processScreenApplication(data: ScreenApplicationJobData, m
     throw new Error("AI scoring returned no parsed output");
   }
 
-  const result = await AiScreeningResult.create({
+  const fields = {
     applicationId: application._id,
     jobId: job._id,
     resumeId: resume._id,
@@ -69,7 +73,12 @@ export async function processScreenApplication(data: ScreenApplicationJobData, m
     modelUsed: env.DRY_RUN ? "dry-run-fixture" : model,
     promptVersion: SCORING_PROMPT_VERSION,
     ...(application.get("isDemo") && { isDemo: true }),
-  });
+  };
+  // A rescore overwrites the old result in one write, so there is never a second one.
+  const replaced = previousResultId
+    ? await AiScreeningResult.findByIdAndUpdate(previousResultId, { $set: fields }, { runValidators: true })
+    : null;
+  const result = replaced ?? (await AiScreeningResult.create(fields));
 
   application.set("aiScreeningResultId", result._id);
   application.set("screeningStatus", "done");
