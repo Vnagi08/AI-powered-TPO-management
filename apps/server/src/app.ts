@@ -47,9 +47,26 @@ export function createApp(): Express {
   // the same server from the same machine and share one bucket).
   const isProd = env.NODE_ENV === "production";
 
+  // Behind Vercel's /api proxy and Render's own Cloudflare + load balancer, every
+  // request reaches Express from a proxy address, so the default key (req.ip) would
+  // put all users in ONE shared bucket. Key on the real client IP instead:
+  // Vercel's x-vercel-forwarded-for when proxied, else the leftmost X-Forwarded-For
+  // hop. Both are client-settable on direct-to-Render requests, so this limits
+  // honest traffic per user, not a determined attacker who bypasses Vercel.
+  const clientIp = (req: Request): string => {
+    const header = (name: string): string | undefined => {
+      const value = req.headers[name];
+      const raw = Array.isArray(value) ? value[0] : value;
+      return raw?.split(",")[0]?.trim() || undefined;
+    };
+    return header("x-vercel-forwarded-for") ?? header("x-forwarded-for") ?? req.ip ?? "unknown";
+  };
+
   const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: isProd ? 300 : 5000,
+    keyGenerator: clientIp,
+    validate: { xForwardedForHeader: false },
     handler: rateLimitHandler,
   });
   app.use(globalLimiter);
@@ -58,6 +75,8 @@ export function createApp(): Express {
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: isProd ? 20 : 500,
+    keyGenerator: clientIp,
+    validate: { xForwardedForHeader: false },
     handler: rateLimitHandler,
   });
 
