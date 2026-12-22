@@ -61,7 +61,7 @@ If neither is set, the app still runs — it just silently reverts to auto-verif
 
 1. Get an API key from aistudio.google.com/apikey — this is your `GEMINI_API_KEY`.
 2. It goes on **both** services, for different reasons: `apps/ai-worker` uses it for resume extraction and JD-fit scoring (generation); `apps/server` uses it **only** for embedding search queries synchronously (nothing else — see ARCHITECTURE.md §14 for why the server holds this one AI key while everything generation-related stays worker-only).
-3. Leave `AI_SCREENING_MODEL=gemini-3.6-flash` and `GEMINI_EMBEDDING_MODEL=gemini-embedding-2` unless you have a reason to change them.
+3. Leave `AI_SCREENING_MODEL=gemini-3.6-flash` and `GEMINI_EMBEDDING_MODEL=gemini-embedding-2` unless you have a reason to change them. Optionally set `AI_FALLBACK_MODEL` to another Gemini model; the worker uses it for extraction and scoring on a job's last attempt, in case the main model is overloaded.
 4. Set `DRY_RUN=false` on `apps/ai-worker` once the key is in place — otherwise it keeps using fixture scoring/extraction regardless of the key being present.
 
 ## 6. Branding and the first admin account

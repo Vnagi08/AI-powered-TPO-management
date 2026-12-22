@@ -1,4 +1,4 @@
-import { StudentProfile, Resume, User } from "@tpo/db";
+import { mongoose, StudentProfile, Resume, User } from "@tpo/db";
 import type { StudentProfileInput } from "@tpo/shared";
 import { AppError } from "../../middleware/errorHandler.js";
 import { uploadResumeFile } from "../../config/storage.js";
@@ -32,6 +32,23 @@ function inferFileType(filename: string): "pdf" | "docx" {
   return filename.toLowerCase().endsWith(".docx") ? "docx" : "pdf";
 }
 
+/**
+ * Hands off to apps/ai-worker (see ARCHITECTURE.md §7.2) — text extraction + Gemini
+ * structured extraction happen there, off the request/response cycle. Deduplicated per
+ * resume, so repeated retries can't queue a second job while one is active or waiting.
+ */
+async function enqueueParse(resumeId: string): Promise<void> {
+  try {
+    await parseResumeQueue.add("parse-resume", { resumeId }, { deduplication: { id: resumeId } });
+  } catch (err) {
+    await Resume.updateOne(
+      { _id: resumeId, parsedAt: null },
+      { $set: { parseStatus: "failed", parseError: "Could not start parsing. Please try again." } },
+    );
+    throw err;
+  }
+}
+
 export async function addResume(userId: string, file: Express.Multer.File) {
   const profile = await StudentProfile.findOne({ userId });
   if (!profile) {
@@ -45,6 +62,7 @@ export async function addResume(userId: string, file: Express.Multer.File) {
     fileUrl,
     fileType: inferFileType(file.originalname),
     originalFilename: file.originalname,
+    parseStatus: "pending",
   });
 
   profile.get("resumeIds").push(resume._id);
@@ -53,9 +71,29 @@ export async function addResume(userId: string, file: Express.Multer.File) {
   }
   await profile.save();
 
-  // Hands off to apps/ai-worker (see ARCHITECTURE.md §7.2) — text extraction +
-  // Claude structured extraction happen there, off the request/response cycle.
-  await parseResumeQueue.add("parse-resume", { resumeId: resume._id.toString() });
+  await enqueueParse(resume._id.toString());
+
+  return resume;
+}
+
+/** Only finds resumes on this student's own profile, so another student's id is a 404. */
+export async function retryResumeParse(userId: string, resumeId: string) {
+  const profile = await StudentProfile.findOne({ userId });
+  const resume =
+    profile && mongoose.isValidObjectId(resumeId)
+      ? await Resume.findOne({ _id: resumeId, studentId: profile._id })
+      : null;
+  if (!resume) {
+    throw new AppError(404, "Resume not found");
+  }
+  if (resume.get("parsedAt")) {
+    throw new AppError(409, "This resume has already been parsed");
+  }
+
+  resume.set("parseStatus", "pending");
+  resume.set("parseError", undefined);
+  await resume.save();
+  await enqueueParse(resumeId);
 
   return resume;
 }

@@ -33,6 +33,12 @@ export async function addResumeHandler(req: Request, res: Response): Promise<voi
   res.status(201).json({ resume });
 }
 
+export async function retryResumeParseHandler(req: Request, res: Response): Promise<void> {
+  assertSelfOrAdmin(req);
+  const resume = await studentsService.retryResumeParse(req.params.id!, req.params.resumeId!);
+  res.status(202).json({ resume });
+}
+
 export async function listResumesHandler(req: Request, res: Response): Promise<void> {
   assertSelfOrAdmin(req);
   const resumes = await studentsService.listResumes(req.params.id!);

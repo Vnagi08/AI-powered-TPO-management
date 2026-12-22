@@ -38,7 +38,11 @@ export default function JobApplicantsPage() {
     queryFn: () => listApplicantsForJob(id!),
     enabled: !!id,
     // Poll while a screening batch we just triggered is still running.
-    refetchInterval: isScreening ? 2000 : false,
+    // Retries can take 15+ minutes, so keep checking slowly for any still pending.
+    refetchInterval: (query) => {
+      if (isScreening) return 2000;
+      return query.state.data?.some((a) => a.screeningStatus === "pending") ? 15_000 : false;
+    },
   });
 
   async function handleTransition(applicationId: string, status: string) {
@@ -100,6 +104,8 @@ export default function JobApplicantsPage() {
                       {result.matchScore} · {result.recommendation.replace("_", " ")}
                     </Badge>
                   )}
+                  {!result && app.screeningStatus === "pending" && <Badge tone="warning">Screening…</Badge>}
+                  {!result && app.screeningStatus === "failed" && <Badge tone="danger">Screening failed</Badge>}
                   {(FORWARD_OPTIONS[app.status] ?? []).map((next) => (
                     <Button key={next} size="sm" variant="secondary" onClick={() => handleTransition(app.id, next)}>
                       → {next}
@@ -107,6 +113,11 @@ export default function JobApplicantsPage() {
                   ))}
                 </div>
               </div>
+              {!result && app.screeningStatus === "failed" && (
+                <p className="mt-2 text-xs text-red-600">
+                  {app.screeningError} Use “Screen unscored applicants with AI” to retry.
+                </p>
+              )}
               {result && (
                 <p className="mt-2 text-xs text-slate-600">
                   {result.reasoning}

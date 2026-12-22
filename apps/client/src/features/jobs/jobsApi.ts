@@ -73,6 +73,8 @@ export interface ApplicationRecord {
   createdAt: string;
   // Populated on the recruiter's applicant list (listApplicantsForJob) once screened.
   aiScreeningResultId?: AiScreeningResult | string;
+  screeningStatus?: "pending" | "done" | "failed";
+  screeningError?: string;
 }
 
 export async function listMyApplications(): Promise<ApplicationRecord[]> {

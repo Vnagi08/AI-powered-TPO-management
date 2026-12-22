@@ -37,6 +37,9 @@ export interface ResumeRecord {
   fileUrl: string;
   fileType: string;
   parsedAt?: string;
+  parseStatus?: "pending" | "parsed" | "failed";
+  parseError?: string;
+  updatedAt: string;
   parsedData?: { skills: string[] };
 }
 
@@ -110,6 +113,11 @@ export async function verifyCompany(id: string, verifiedByAdmin: boolean): Promi
 export async function listResumes(userId: string): Promise<ResumeRecord[]> {
   const { data } = await apiClient.get(`/students/${userId}/resumes`);
   return data.resumes;
+}
+
+export async function retryResumeParse(userId: string, resumeId: string): Promise<ResumeRecord> {
+  const { data } = await apiClient.post(`/students/${userId}/resumes/${resumeId}/retry`);
+  return data.resume;
 }
 
 export async function uploadResume(userId: string, file: File): Promise<ResumeRecord> {

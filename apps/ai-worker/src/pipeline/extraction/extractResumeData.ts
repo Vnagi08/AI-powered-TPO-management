@@ -1,7 +1,6 @@
 import { ResumeDataSchema, type ResumeData } from "@tpo/shared";
 import { gemini } from "../../ai/clients/geminiClient.js";
 import { UNTRUSTED_RESUME_RULES, wrapUntrustedResume } from "../../ai/prompts/untrustedResume.js";
-import { env } from "../../config/env.js";
 import { logger } from "../../config/logger.js";
 
 const EXTRACTION_SYSTEM_PROMPT = `Extract structured data from this resume. Be conservative — do not invent skills or dates not present in the text.
@@ -16,9 +15,9 @@ Respond with ONLY a JSON object (no markdown, no commentary) matching exactly th
 
 ${UNTRUSTED_RESUME_RULES}`;
 
-export async function extractResumeData(resumeText: string): Promise<ResumeData | null> {
+export async function extractResumeData(resumeText: string, model: string): Promise<ResumeData | null> {
   const response = await gemini.models.generateContent({
-    model: env.AI_SCREENING_MODEL,
+    model,
     contents: wrapUntrustedResume(resumeText),
     config: {
       systemInstruction: EXTRACTION_SYSTEM_PROMPT,

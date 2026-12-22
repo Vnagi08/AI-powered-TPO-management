@@ -7,8 +7,10 @@ import { extractErrorMessage } from "../../lib/errors";
 import {
   getStudentProfile,
   listResumes,
+  retryResumeParse,
   uploadResume,
   upsertStudentProfile,
+  type ResumeRecord,
   type StudentProfilePayload,
 } from "./profileApi";
 
@@ -121,20 +123,41 @@ export function StudentProfileSection({ userId }: { userId: string }) {
   );
 }
 
+// No parseStatus means the resume predates that field; its old, short retries are long over.
+function parseState(r: ResumeRecord): "parsed" | "parsing" | "failed" {
+  if (r.parsedAt) return "parsed";
+  return r.parseStatus === "pending" ? "parsing" : "failed";
+}
+
 function ResumeSection({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
   const resumesQuery = useQuery({
     queryKey: ["resumes", userId],
     queryFn: () => listResumes(userId),
-    // Poll while the AI worker hasn't finished parsing yet — stops once every
-    // resume has a parsedAt, so this doesn't poll forever.
+    // Poll while the AI worker is parsing. Retries can take 15+ minutes, so slow down
+    // after the first minute to stay well under the API's rate limit.
     refetchInterval: (query) => {
-      const stillParsing = query.state.data?.some((r) => !r.parsedAt);
-      return stillParsing ? 2000 : false;
+      const parsing = query.state.data?.filter((r) => parseState(r) === "parsing") ?? [];
+      if (parsing.length === 0) return false;
+      return parsing.some((r) => Date.now() - Date.parse(r.updatedAt) < 60_000) ? 2000 : 15_000;
     },
   });
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+
+  async function handleRetry(resumeId: string) {
+    setError(null);
+    setRetryingId(resumeId);
+    try {
+      await retryResumeParse(userId, resumeId);
+      await queryClient.invalidateQueries({ queryKey: ["resumes", userId] });
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setRetryingId(null);
+    }
+  }
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -167,12 +190,25 @@ function ResumeSection({ userId }: { userId: string }) {
               >
                 {r.originalFilename}
               </a>
-              {r.parsedAt ? (
-                <Badge tone="success">parsed</Badge>
-              ) : (
-                <Badge tone="warning">parsing…</Badge>
+              {parseState(r) === "parsed" && <Badge tone="success">parsed</Badge>}
+              {parseState(r) === "parsing" && <Badge tone="warning">parsing…</Badge>}
+              {parseState(r) === "failed" && (
+                <div className="flex shrink-0 items-center gap-2">
+                  <Badge tone="danger">Parsing failed</Badge>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => handleRetry(r.id)}
+                    disabled={retryingId !== null}
+                  >
+                    {retryingId === r.id ? "Retrying…" : "Retry"}
+                  </Button>
+                </div>
               )}
             </div>
+            {parseState(r) === "failed" && r.parseError && (
+              <p className="mt-1 text-xs text-red-600">{r.parseError}</p>
+            )}
             {r.parsedAt && r.parsedData?.skills.length ? (
               <p className="mt-1 text-xs text-slate-600">{r.parsedData.skills.join(", ")}</p>
             ) : null}
