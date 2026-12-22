@@ -147,7 +147,16 @@ Adds "Try as Student / Recruiter / TPO Admin" buttons to the landing page, with 
 
 **What demo users can't do:** change account details, upload resumes, add companies, or reach any real data. AI screening and rescoring (5 per hour together), searches (60) and new jobs (10) are capped per demo account, shared by all visitors.
 
-## 13. Ongoing
+## 13. Keeping the demo awake (optional)
+
+`.github/workflows/keep-alive.yml` requests `/health` every 14 minutes from 08:00 to 23:00 IST, so visitors rarely wait about 40 seconds for the free instance to wake.
+
+- **For your own deployment,** change the URL in the workflow, or delete the file.
+- **GitHub disables scheduled workflows after 60 days without repository activity.** Re-enable it under Actions → Keep demo awake → Enable workflow, or push a commit.
+- **GitHub can start scheduled runs late or skip them** when it is busy, so an occasional cold start is still possible.
+- **Quotas:** this uses about 465 of Render's 750 free instance hours a month. An awake worker also polls Redis, so `apps/ai-worker/src/queue/consumer.ts` sets long polling intervals to stay within Upstash's free quota. Check the Upstash usage page after the first week.
+
+## 14. Ongoing
 
 - **GitHub Dependabot alerts:** Settings → Security → enable, to catch new vulnerabilities between CI runs (CI's `npm audit --audit-level=critical` only runs on push/PR).
 - **Monitoring:** Render and Vercel both have basic uptime/log dashboards built in; Sentry (if configured) catches application errors. UptimeRobot or similar for external uptime pings is the next step if you want alerting beyond that.

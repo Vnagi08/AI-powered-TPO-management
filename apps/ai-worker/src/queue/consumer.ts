@@ -7,17 +7,22 @@ import { isFinalFailure, recordFinalFailure } from "./recordFailure.js";
 import { processParseResume } from "./processors/parseResume.processor.js";
 import { processScreenApplication } from "./processors/screenApplication.processor.js";
 
+// BullMQ's defaults poll Redis about 50 times a minute even when idle, which would use up
+// Upstash's free monthly quota if the service stays awake all day. New jobs still start at
+// once: they wake the blocked call. Only a job cut off by a crash waits longer to restart.
+const workerOptions = { connection: redisConnection, drainDelay: 60, stalledInterval: 120_000 };
+
 export function startConsumers(): Worker[] {
   const parseResumeWorker = new Worker(
     QUEUE_NAMES.PARSE_RESUME,
     async (job) => processParseResume(job.data, selectModel(job)),
-    { connection: redisConnection },
+    workerOptions,
   );
 
   const screenApplicationWorker = new Worker(
     QUEUE_NAMES.SCREEN_APPLICATION,
     async (job) => processScreenApplication(job.data, selectModel(job)),
-    { connection: redisConnection },
+    workerOptions,
   );
 
   for (const worker of [parseResumeWorker, screenApplicationWorker]) {
