@@ -1,7 +1,6 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
-import mongoSanitize from "express-mongo-sanitize";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
@@ -11,6 +10,7 @@ import { logger } from "./config/logger.js";
 import { UPLOADS_DIR } from "./config/storage.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import { sanitizeMongo } from "./middleware/sanitizeMongo.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
@@ -30,7 +30,7 @@ export function createApp(): Express {
   app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
   app.use(express.json());
   app.use(cookieParser());
-  app.use(mongoSanitize());
+  app.use(sanitizeMongo);
   app.use(pinoHttp({ logger }));
 
   // express-rate-limit's default response is plain text, which the client's

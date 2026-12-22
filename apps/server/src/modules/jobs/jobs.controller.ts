@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { CreateJobInput, UpdateJobInput } from "@tpo/shared";
 import { getRecruiterCompanyId } from "../recruiters/recruiters.service.js";
+import { getParam } from "../../utils/params.js";
 import * as jobsService from "./jobs.service.js";
 
 /** null return means "no restriction" (tpo_admin); otherwise the recruiter's own companyId. */
@@ -34,18 +35,18 @@ export async function listJobsHandler(req: Request, res: Response): Promise<void
 }
 
 export async function getJobHandler(req: Request, res: Response): Promise<void> {
-  const job = await jobsService.getJobById(req.params.id!);
+  const job = await jobsService.getJobById(getParam(req, "id"));
   res.json({ job });
 }
 
 export async function updateJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const job = await jobsService.updateJob(req.params.id!, companyId, req.body as UpdateJobInput);
+  const job = await jobsService.updateJob(getParam(req, "id"), companyId, req.body as UpdateJobInput);
   res.json({ job });
 }
 
 export async function publishJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const job = await jobsService.publishJob(req.params.id!, companyId);
+  const job = await jobsService.publishJob(getParam(req, "id"), companyId);
   res.json({ job });
 }

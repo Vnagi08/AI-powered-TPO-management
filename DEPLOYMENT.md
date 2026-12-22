@@ -33,7 +33,7 @@ Then create a repo on GitHub (or your host of choice) and push. (Ask me to do th
 ## 2. Upstash Redis
 
 1. Create a free account at upstash.com (GitHub login works).
-2. Console → **Create Database** → any name → type **Regional** (cheaper than Global, and there's no need for multi-region here) → pick a region close to where you'll deploy the Render services.
+2. Console → **Create Database** → any name → type **Regional** (cheaper than Global, and there's no need for multi-region here) → pick a region close to where you'll deploy the Render service.
 3. Details tab → copy the **`rediss://...`** connection string (double-s = TLS) — this is your `REDIS_URL`.
 
 ## 3. Cloudinary (resume file storage)
@@ -60,9 +60,9 @@ If neither is set, the app still runs — it just silently reverts to auto-verif
 ## 5. Gemini (Google AI Studio) — extraction, scoring, embeddings
 
 1. Get an API key from aistudio.google.com/apikey — this is your `GEMINI_API_KEY`.
-2. It goes on **both** services, for different reasons: `apps/ai-worker` uses it for resume extraction and JD-fit scoring (generation); `apps/server` uses it **only** for embedding search queries synchronously (nothing else — see ARCHITECTURE.md §14 for why the server holds this one AI key while everything generation-related stays worker-only).
+2. One key serves both processes, for different reasons: `apps/ai-worker` uses it for resume extraction and JD-fit scoring (generation); `apps/server` uses it **only** for embedding search queries synchronously (nothing else — see ARCHITECTURE.md §14 for why the server holds this one AI key while everything generation-related stays worker-only).
 3. Leave `AI_SCREENING_MODEL=gemini-3.6-flash` and `GEMINI_EMBEDDING_MODEL=gemini-embedding-2` unless you have a reason to change them. Optionally set `AI_FALLBACK_MODEL` to another Gemini model; the worker uses it for extraction and scoring on a job's last attempt, in case the main model is overloaded.
-4. Set `DRY_RUN=false` on `apps/ai-worker` once the key is in place — otherwise it keeps using fixture scoring/extraction regardless of the key being present.
+4. Set `DRY_RUN=false` once the key is in place — otherwise the worker keeps using fixture scoring/extraction regardless of the key being present.
 
 ## 6. Branding and the first admin account
 
@@ -83,11 +83,25 @@ This codebase is a **deployable template**: one instance of this repo per colleg
 
 ## 8. Deploy the backend (Render)
 
-**Option A — Blueprint (recommended):** push `render.yaml` (already in the repo root) to your git repo, then in the Render dashboard: New → Blueprint → connect the repo. Render reads `render.yaml` and creates both services (`tpo-server` web service, `tpo-ai-worker` background worker) automatically. It'll prompt you for every env var marked `sync: false` — paste in the values from steps 1–7 (the admin account itself still needs the `seed:admin` script from step 6, run once the service is live).
+The API and the AI worker run together in **one free web service**, `tpo-server`, because Render has no free background workers. The worker runs in the background of the same instance. Two consequences:
 
-**Option B — manual:** create a Web Service pointing at the repo with build command `npm ci && npm run build --workspace=packages/shared && npm run build --workspace=packages/db && npm run build --workspace=apps/server`, start command `node apps/server/dist/server.js`; and a Background Worker with the equivalent for `apps/ai-worker`. Set env vars per [ARCHITECTURE.md §11](ARCHITECTURE.md).
+- A free service sleeps after 15 minutes without traffic, and the worker sleeps with it. Queued jobs and waiting retries continue at the next request.
+- If the worker process crashes, the API keeps running and Render won't restart the worker. If resumes stop parsing, check the logs and restart the service.
 
-Once deployed, note the server's public URL (e.g. `https://tpo-server.onrender.com`) — you'll need it for the frontend's `VITE_API_BASE_URL`.
+**Option A — Blueprint:** push `render.yaml` (already in the repo root) to your git repo, then in the Render dashboard: New → Blueprint → connect the repo. Render creates `tpo-server` and prompts for every env var marked `sync: false` — paste in the values from steps 1–7, and generate the two JWT secrets with `openssl rand -hex 32` (run it once for each). The admin account still needs the `seed:admin` script from step 6, run once the service is live.
+
+**Option B — manual:** create a Web Service on the free plan, pointing at the repo root:
+
+- **Build command:** `npm ci --include=dev && npm run build --workspace=packages/shared && npm run build --workspace=packages/db && npm run build --workspace=apps/server && npm run build --workspace=apps/ai-worker`
+- **Start command:** `node apps/ai-worker/dist/worker.js & node apps/server/dist/server.js`
+- **Health check path:** `/health`
+- **Env vars:** the list in `render.yaml`
+
+**Node version:** `.nvmrc` and `engines` in the root `package.json` pin the Node major for Render, Vercel and CI. Change both together.
+
+**Scaling up:** on a paid plan, the worker can move to its own Background Worker with start command `node apps/ai-worker/dist/worker.js`. Remove the worker from the web service's start command when you do.
+
+Once deployed, note the server's public URL (e.g. `https://tpo-server.onrender.com`) and put it in the `/api` rewrite in `vercel.json`. Vercel proxies `/api/*` there, so the browser sees one origin and the refresh cookie is first-party.
 
 ## 9. Deploy the frontend (Vercel)
 
@@ -95,12 +109,12 @@ Once deployed, note the server's public URL (e.g. `https://tpo-server.onrender.c
 2. **Root Directory:** leave at the repo root (not `apps/client`) — this is a monorepo and Vercel's workspace detection is more reliable building from the root.
 3. **Build Command:** `npm run build --workspace=apps/client`
 4. **Output Directory:** `apps/client/dist`
-5. Environment variables: `VITE_API_BASE_URL=https://<your-render-server-url>/api/v1`, `VITE_SENTRY_DSN_CLIENT` (optional), and the branding vars from step 6 (`VITE_COLLEGE_NAME`, `VITE_COLLEGE_LOGO_URL`) — Vite bakes these in at build time, so they must be set here, not just in a local `.env`.
+5. Environment variables: `VITE_API_BASE_URL=/api/v1` (relative, so requests go through the `vercel.json` proxy), `VITE_SENTRY_DSN_CLIENT` (optional), and the branding vars from step 6 (`VITE_COLLEGE_NAME`, `VITE_COLLEGE_LOGO_URL`) — Vite bakes these in at build time, so they must be set here, not just in a local `.env`.
 6. Deploy. Note the resulting Vercel URL.
 
 ## 10. Close the loop
 
-Go back to the Render `tpo-server` service and set `CLIENT_ORIGIN` to the Vercel URL from step 8 (needed for CORS — see `apps/server/src/app.ts`). Redeploy the server so the new value takes effect.
+Go back to the Render `tpo-server` service and set `CLIENT_ORIGIN` to the Vercel URL from step 9 (needed for CORS — see `apps/server/src/app.ts`). Redeploy the server so the new value takes effect.
 
 ## 11. Smoke test in production
 

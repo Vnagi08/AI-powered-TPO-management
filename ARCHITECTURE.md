@@ -43,7 +43,7 @@ flowchart TB
         SVC["Service Layer"]
     end
 
-    subgraph Worker["Background Worker (Render Worker Service)"]
+    subgraph Worker["Background Worker (same Render service, separate process)"]
         QUEUE["BullMQ Job Processor"]
         AIJOB["Resume Parse + Screening Jobs"]
     end
@@ -91,7 +91,7 @@ flowchart TB
 | Frontend state/data | React Query (server state) + Zustand (UI state) | Avoids over-using Redux for simple app state |
 | Frontend UI | Tailwind CSS + shadcn/ui | Fast, consistent, accessible components |
 | Frontend forms | React Hook Form + Zod | Shared validation schemas can mirror backend Zod schemas |
-| Backend | Node.js 20 LTS + Express 4 + TypeScript | Team's existing stack; TS end-to-end |
+| Backend | Node.js 26 LTS + Express 5 + TypeScript | Team's existing stack; TS end-to-end |
 | Validation | Zod (request schemas) | Single source of truth for input shape, shared types |
 | Database | MongoDB Atlas (M0 free tier — confirmed to support Atlas Vector Search directly, contrary to older docs; see DEPLOYMENT.md §1) | Document model fits varied resume/job data well |
 | Vector search | MongoDB Atlas Vector Search | No extra vector DB service to run/pay for |
@@ -149,7 +149,7 @@ ai-tpo-management-system/
 │   │   │   └── server.ts            # Entry point: connect DB/Redis, app.listen()
 │   │   └── package.json
 │   │
-│   └── ai-worker/                   # AI PIPELINE — its own deployable service (Render Worker)
+│   └── ai-worker/                   # AI PIPELINE — its own process (shares a Render service with the API)
 │       ├── src/
 │       │   ├── config/              # env loading + validation, db connection, redis connection
 │       │   ├── queue/
@@ -511,7 +511,7 @@ Status as of Phase 9. Items marked **(prod-only)** can't be verified in local de
 
 - [x] `helmet()` for security headers; `cors()` locked to `CLIENT_ORIGIN` (no `*`).
 - [x] `express-rate-limit` global (300/15min) + stricter limiter on `/auth/*` (20/15min).
-- [x] `express-mongo-sanitize` to strip `$`/`.` operator injection from request bodies/params.
+- [x] `$`/`.` operator-injection keys are stripped from request bodies and queries (`middleware/sanitizeMongo.ts`, which replaced `express-mongo-sanitize` because that package breaks on Express 5).
 - [x] All input validated with Zod at the route boundary (`validateBody` on every mutating route) — never trust `req.body` directly in a controller.
 - [x] File upload validation: MIME-type allowlist (PDF/DOCX only), 5MB max, filename sanitized before persisting. Virus scanning (ClamAV) not implemented — flagged as a gap, not silently skipped.
 - [x] Secrets only in environment variables, `.env` gitignored from commit #1.
@@ -521,7 +521,7 @@ Status as of Phase 9. Items marked **(prod-only)** can't be verified in local de
 - [x] Centralized Express error-handling middleware — no stack traces leaked to clients (verified: unhandled errors return a bare `{"error":"Internal server error"}`).
 - [x] Structured logging (Pino); no passwords/tokens logged (verified via `.select(false)` on sensitive model fields — they never enter a query result to begin with, let alone a log line).
 - [x] Sentry configured for both frontend and backend with `beforeSend` scrubbing (password/token/secret/authorization field names) — gracefully no-ops when no DSN is set, so it costs nothing in dev.
-- [x] Dependency scanning: `npm audit --audit-level=critical` wired into CI (fails only on new criticals; known moderate/high items — dev-only esbuild, `qs` via Express 4 — are tracked in §1's build log, not blocking). Pair with GitHub Dependabot alerts once the repo is pushed.
+- [x] Dependency scanning: `npm audit --audit-level=critical` wired into CI (fails only on criticals). Pair with GitHub Dependabot alerts once the repo is pushed.
 - [ ] Least-privilege MongoDB Atlas DB user + IP allowlist **(prod-only — requires a real Atlas project)**.
 - [x] Resume files behind signed/access-controlled URLs on Cloudinary — uploads use `type: "authenticated"`, and `apps/server/src/config/storage.ts` returns only a `sign_url: true` delivery link (unforgeable without the account's API secret), not Cloudinary's default publicly-reachable `raw` URL. **Verified live end-to-end against a real Cloudinary account**: uploaded a real resume, confirmed the app's actual signed URL returns 200, and confirmed the identical URL with its signature stripped returns 401 — proving guessable/shared URLs can't access the file. One real gotcha hit along the way, worth knowing if this ever needs touching again: Cloudinary's Node SDK appends a `?_a=...` analytics tracking query param to generated URLs by default, and that param breaks authenticated *raw* file delivery specifically (`401`, `X-Cld-Error: deny or ACL failure` — even with an otherwise byte-for-byte correct signature, confirmed by cross-checking against Cloudinary's own Admin API `secure_url`). Fixed by passing `analytics: false` to `cloudinary.url()`. Residual: the signature doesn't time-expire without Cloudinary's separate token-auth add-on (see DEPLOYMENT.md §3) — closes public/guessable-URL exposure, not "URL handed out once should later expire."
 
@@ -537,21 +537,23 @@ Status as of Phase 9. Items marked **(prod-only)** can't be verified in local de
 flowchart LR
     Dev["GitHub repo (monorepo)"] -->|push to main| GA["GitHub Actions CI\nlint + typecheck + test"]
     GA -->|success, auto-deploy hooks| Vercel["Vercel\napps/client"]
-    GA -->|success, auto-deploy hooks| RenderAPI["Render Web Service\napps/server (API)"]
-    GA -->|success, auto-deploy hooks| RenderWorker["Render Worker Service\napps/ai-worker"]
+    subgraph Render["One free Render web service: tpo-server"]
+        RenderAPI["apps/server (API)"]
+        RenderWorker["apps/ai-worker"]
+    end
+    GA -->|success, auto-deploy hooks| Render
     RenderAPI --> Atlas[("MongoDB Atlas")]
     RenderWorker --> Atlas
     RenderAPI --> Upstash[("Upstash Redis")]
     RenderWorker --> Upstash
     RenderAPI --> Cloudinary[("Cloudinary")]
-    Vercel -->|HTTPS API calls| RenderAPI
+    Vercel -->|proxies /api| RenderAPI
 ```
 
 | Component | Service | Plan to start | Notes |
 |---|---|---|---|
 | Frontend | Vercel | Hobby (free) | Auto preview deploys per PR; set `VITE_API_BASE_URL` env var per environment |
-| API | Render Web Service | Free/Starter | Node build: `npm run build --workspace=apps/server`; start: `node dist/server.js`. Holds **no** AI provider keys. |
-| AI worker | Render Worker Service (Background Worker type) | Starter | Build: `npm run build --workspace=apps/ai-worker`; start: `node dist/worker.js`. Holds `GEMINI_API_KEY` for both generation and embeddings (the server also holds this same key, but code-scoped to embedding calls only — see §9's hardening checklist). Scale independently of the API when screening volume spikes (e.g. placement drive season). |
+| API + AI worker | One Render web service (`tpo-server`) | Free | Both processes run in one instance, because Render has no free background workers; build and start commands are in `render.yaml`. `GEMINI_API_KEY` is shared, but the API code uses it only for embeddings — see §9. On a paid plan the worker can move to its own Background Worker and scale separately. |
 | Database | MongoDB Atlas | M0 (free) — Vector Search works on M0 (up to 3 indexes/cluster); upgrade only if you outgrow M0's storage/throughput limits, not for Vector Search specifically | `resume_embedding_index` on `resumes.embedding` — live and verified |
 | Cache/Queue | Upstash Redis | Free tier | BullMQ connects via `REDIS_URL` |
 | File storage | Cloudinary | Free tier | Resume PDFs/DOCX, signed delivery URLs |
@@ -562,7 +564,7 @@ flowchart LR
 **Environments:** maintain `development` (local docker-compose Mongo+Redis), `staging` (Render/Vercel preview + a separate Atlas free cluster), and `production` — each with its own env vars and Atlas database, never sharing credentials.
 
 **CI/CD (`.github/workflows/ci.yml`):**
-1. On every PR: install (workspace-aware), `tsc --noEmit` for client/server/shared, `eslint`, run backend unit tests (Vitest/Jest) against an in-memory Mongo (`mongodb-memory-server`).
+1. On every PR: install (workspace-aware), `tsc --noEmit` for client/server/shared, `eslint`, run server and worker tests (Vitest) against an in-memory Mongo (`mongodb-memory-server`).
 2. On merge to `main`: CI passing is a required check; Vercel and Render auto-deploy from `main` via their own GitHub integration (no custom deploy scripting needed at this scale) — CI failing blocks the merge, so it gates the deploy indirectly.
 
 **Config discipline:** one `apps/server/src/config/env.ts` that validates `process.env` with Zod at boot and crashes fast with a clear message if a required var is missing — this is what prevents "works locally, breaks in prod because of a missing env var" incidents.

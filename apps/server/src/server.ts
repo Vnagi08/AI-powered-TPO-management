@@ -11,7 +11,12 @@ async function main() {
   const app = createApp();
   startCronJobs();
 
-  app.listen(env.PORT, () => {
+  // Express 5 passes listen errors (such as a port already in use) to this callback.
+  app.listen(env.PORT, (err) => {
+    if (err) {
+      logger.error({ err }, "Failed to start server");
+      process.exit(1);
+    }
     logger.info(`Server listening on port ${env.PORT}`);
   });
 }
