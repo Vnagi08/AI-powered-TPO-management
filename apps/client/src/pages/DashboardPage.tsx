@@ -13,8 +13,8 @@ export default function DashboardPage() {
     <div className="space-y-4">
       <Card>
         <h1 className="text-lg font-semibold text-slate-900">Welcome, {user.fullName}</h1>
-        <p className="mt-1 text-sm capitalize text-slate-600">
-          {user.role.replace("_", " ")} · {user.email}
+        <p className="mt-1 text-sm text-slate-600">
+          <span className="capitalize">{user.role.replace("_", " ")}</span> · {user.email}
         </p>
       </Card>
 

@@ -34,6 +34,8 @@ const resumeSchema = new Schema(
     // Unset on resumes uploaded before this field existed.
     parseStatus: { type: String, enum: ["pending", "parsed", "failed"] },
     parseError: { type: String },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: true },
 );

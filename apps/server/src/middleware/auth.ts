@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import type { UserRole } from "@tpo/shared";
+import { env } from "../config/env.js";
 import { verifyAccessToken } from "../utils/jwt.js";
 import { AppError } from "./errorHandler.js";
 
@@ -13,7 +14,12 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   const token = header.slice("Bearer ".length);
   try {
     const payload = verifyAccessToken(token);
-    req.user = { id: payload.sub, role: payload.role };
+    const isDemo = payload.demo === true;
+    if (isDemo && !env.DEMO_MODE) {
+      next(new AppError(401, "Demo mode is no longer available"));
+      return;
+    }
+    req.user = { id: payload.sub, role: payload.role, isDemo };
     next();
   } catch {
     next(new AppError(401, "Invalid or expired access token"));

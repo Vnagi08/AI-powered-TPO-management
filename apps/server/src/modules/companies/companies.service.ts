@@ -1,6 +1,7 @@
 import { Company } from "@tpo/db";
 import type { CreateCompanyInput } from "@tpo/shared";
 import { AppError } from "../../middleware/errorHandler.js";
+import { assertDemoScope, demoFilter } from "../../utils/demo.js";
 
 export async function createCompany(input: CreateCompanyInput) {
   const existing = await Company.findOne({ name: input.name });
@@ -10,22 +11,22 @@ export async function createCompany(input: CreateCompanyInput) {
   return Company.create(input);
 }
 
-export async function listCompanies() {
-  return Company.find().sort({ name: 1 });
+export async function listCompanies(isDemo: boolean) {
+  return Company.find(demoFilter(isDemo)).sort({ name: 1 });
 }
 
-export async function getCompanyById(id: string) {
+export async function getCompanyById(id: string, isDemo: boolean) {
   const company = await Company.findById(id);
   if (!company) {
     throw new AppError(404, "Company not found");
   }
+  assertDemoScope(company, isDemo, "Company not found");
   return company;
 }
 
-export async function setCompanyVerified(id: string, verifiedByAdmin: boolean) {
-  const company = await Company.findByIdAndUpdate(id, { verifiedByAdmin }, { new: true });
-  if (!company) {
-    throw new AppError(404, "Company not found");
-  }
+export async function setCompanyVerified(id: string, verifiedByAdmin: boolean, isDemo: boolean) {
+  const company = await getCompanyById(id, isDemo);
+  company.set("verifiedByAdmin", verifiedByAdmin);
+  await company.save();
   return company;
 }

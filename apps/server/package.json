@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "seed:admin": "tsx --conditions=development src/scripts/seedAdmin.ts"
+    "seed:admin": "tsx --conditions=development src/scripts/seedAdmin.ts",
+    "seed:demo": "tsx --conditions=development src/scripts/seedDemo.ts"
   },
   "dependencies": {
     "@google/genai": "^2.22.0",

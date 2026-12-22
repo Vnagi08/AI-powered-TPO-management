@@ -41,6 +41,12 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-2"),
 
+  // Enables passwordless logins to the seeded demo accounts (npm run seed:demo).
+  DEMO_MODE: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
+
   SENTRY_DSN_SERVER: z.string().optional(),
 });
 

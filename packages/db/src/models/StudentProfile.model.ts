@@ -17,6 +17,8 @@ const studentProfileSchema = new Schema(
       enum: ["unplaced", "placed", "opted_out"],
       default: "unplaced",
     },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: true },
 );

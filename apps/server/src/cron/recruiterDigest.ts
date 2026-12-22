@@ -10,7 +10,7 @@ import { createNotification } from "../modules/notifications/notifications.servi
  * triggerable without waiting for the real cadence. See ARCHITECTURE.md §9.
  */
 export async function runRecruiterDigest(): Promise<{ notified: number }> {
-  const openJobs = await Job.find({ status: "open" });
+  const openJobs = await Job.find({ status: "open", isDemo: { $ne: true } });
   let notified = 0;
 
   for (const job of openJobs) {

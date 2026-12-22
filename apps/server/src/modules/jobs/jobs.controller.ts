@@ -12,7 +12,12 @@ async function resolveCompanyScope(req: Request): Promise<string | null> {
 
 export async function createJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await getRecruiterCompanyId(req.user!.id);
-  const job = await jobsService.createJob(companyId, req.user!.id, req.body as CreateJobInput);
+  const job = await jobsService.createJob(
+    companyId,
+    req.user!.id,
+    req.body as CreateJobInput,
+    req.user!.isDemo,
+  );
   res.status(201).json({ job });
 }
 
@@ -30,23 +35,28 @@ export async function listJobsHandler(req: Request, res: Response): Promise<void
     filters.status = "open";
   }
 
-  const jobs = await jobsService.listJobs(filters);
+  const jobs = await jobsService.listJobs(filters, req.user!.isDemo);
   res.json({ jobs });
 }
 
 export async function getJobHandler(req: Request, res: Response): Promise<void> {
-  const job = await jobsService.getJobById(getParam(req, "id"));
+  const job = await jobsService.getJobById(getParam(req, "id"), req.user!.isDemo);
   res.json({ job });
 }
 
 export async function updateJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const job = await jobsService.updateJob(getParam(req, "id"), companyId, req.body as UpdateJobInput);
+  const job = await jobsService.updateJob(
+    getParam(req, "id"),
+    companyId,
+    req.body as UpdateJobInput,
+    req.user!.isDemo,
+  );
   res.json({ job });
 }
 
 export async function publishJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const job = await jobsService.publishJob(getParam(req, "id"), companyId);
+  const job = await jobsService.publishJob(getParam(req, "id"), companyId, req.user!.isDemo);
   res.json({ job });
 }

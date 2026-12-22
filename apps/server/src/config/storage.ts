@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { v2 as cloudinary } from "cloudinary";
@@ -32,10 +33,12 @@ if (cloudinaryConfigured) {
  * that can actually fetch it, and only this server (holder of the API
  * secret) can construct that signature.
  */
+// The random prefix keeps names unique: Cloudinary overwrites an existing public_id, so
+// two students both uploading "resume.pdf" would otherwise replace each other's file.
 function uploadToCloudinary(buffer: Buffer, filename: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { resource_type: "raw", type: "authenticated", folder: "resumes", public_id: filename },
+      { resource_type: "raw", type: "authenticated", folder: "resumes", public_id: `${randomUUID()}-${filename}` },
       (err, result) => {
         if (err || !result) {
           reject(err ?? new Error("Cloudinary upload returned no result"));
@@ -74,4 +77,29 @@ function uploadToLocalDisk(buffer: Buffer, filename: string): string {
 /** Returns a publicly-fetchable URL — the ai-worker fetches it by HTTP either way. */
 export async function uploadResumeFile(buffer: Buffer, filename: string): Promise<string> {
   return cloudinaryConfigured ? uploadToCloudinary(buffer, filename) : uploadToLocalDisk(buffer, filename);
+}
+
+export interface CloudinaryFile {
+  publicId: string;
+  type: string;
+}
+
+/** Reads the Cloudinary identifier back out of a stored resume URL; null if it isn't one from our account. */
+export function parseCloudinaryUrl(fileUrl: string): CloudinaryFile | null {
+  if (!cloudinaryConfigured || !URL.canParse(fileUrl)) return null;
+  const { hostname, pathname } = new URL(fileUrl);
+  const match = /^\/([^/]+)\/raw\/(upload|authenticated)\/(?:s--[^/]+--\/)?(?:v\d+\/)?(.+)$/.exec(pathname);
+  if (hostname !== "res.cloudinary.com" || !match || match[1] !== env.CLOUDINARY_CLOUD_NAME) return null;
+  return { type: match[2]!, publicId: decodeURIComponent(match[3]!) };
+}
+
+export async function deleteCloudinaryFile(file: CloudinaryFile): Promise<void> {
+  const { result } = (await cloudinary.uploader.destroy(file.publicId, {
+    resource_type: "raw",
+    type: file.type,
+    invalidate: true,
+  })) as { result: string };
+  if (result !== "ok" && result !== "not found") {
+    throw new Error(`Cloudinary could not delete ${file.publicId}: ${result}`);
+  }
 }

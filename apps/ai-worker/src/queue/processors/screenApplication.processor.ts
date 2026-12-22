@@ -68,6 +68,7 @@ export async function processScreenApplication(data: ScreenApplicationJobData, m
     ...score,
     modelUsed: env.DRY_RUN ? "dry-run-fixture" : model,
     promptVersion: SCORING_PROMPT_VERSION,
+    ...(application.get("isDemo") && { isDemo: true }),
   });
 
   application.set("aiScreeningResultId", result._id);

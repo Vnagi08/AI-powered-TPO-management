@@ -16,6 +16,8 @@ const userSchema = new Schema(
     passwordResetExpires: { type: Date, select: false },
     refreshTokenHash: { type: String, select: false },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: true },
 );

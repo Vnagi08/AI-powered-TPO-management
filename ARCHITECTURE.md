@@ -458,6 +458,7 @@ All routes under `/api/v1`. Auth required unless marked public.
 POST   /auth/register                     (public)
 POST   /auth/verify-email                 (public)
 POST   /auth/login                        (public)
+POST   /auth/demo-login                    (404 unless DEMO_MODE=true)
 POST   /auth/refresh                      (public, refresh cookie)
 POST   /auth/logout
 POST   /auth/forgot-password              (public)
@@ -637,7 +638,7 @@ Beyond the three-way folder split above, these are the changes/priorities most l
 
 3. **Treat the AI pipeline as the project's headline feature and build a small eval set for it early** (10–20 hand-labeled resume/JD pairs with an expected `recommendation`). Without this, "improving the prompt" is just guessing, and you have no evidence to back the resume claim that it "ranks candidates" well. This is a small upfront investment that pays for itself the first time you touch the scoring prompt.
 
-4. **Seed a demo dataset and a `DEMO_MODE`.** Anyone reviewing this project (recruiter, interviewer) will want to click around without registering 10 fake accounts first. A seed script that creates sample students/companies/jobs/resumes, plus a couple of read-only demo logins (one per role), makes the deployed app immediately explorable.
+4. ✅ **Seed a demo dataset and a `DEMO_MODE`** (done — `npm run seed:demo`, `POST /auth/demo-login`). Demo documents carry `isDemo: true`, and every shared query is limited to one side: demo users see only demo data, and real users never see it (`apps/server/src/utils/demo.ts`). New endpoints must do the same. Original reasoning: anyone reviewing this project (recruiter, interviewer) will want to click around without registering 10 fake accounts first. A seed script that creates sample students/companies/jobs/resumes, plus a couple of read-only demo logins (one per role), makes the deployed app immediately explorable.
 
 5. **Keep Mongoose models in `packages/db` from the first commit**, not "we'll extract it later" — once `server` and `ai-worker` both start writing their own copies of the `Resume` or `Application` schema, reconciling them is a real refactor, not a rename.
 

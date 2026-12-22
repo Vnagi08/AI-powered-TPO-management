@@ -12,7 +12,12 @@ async function resolveCompanyScope(req: Request): Promise<string | null> {
 
 export async function applyToJobHandler(req: Request, res: Response): Promise<void> {
   const { resumeId } = req.body as ApplyToJobInput;
-  const application = await applicationsService.applyToJob(getParam(req, "id"), req.user!.id, resumeId);
+  const application = await applicationsService.applyToJob(
+    getParam(req, "id"),
+    req.user!.id,
+    resumeId,
+    req.user!.isDemo,
+  );
   res.status(201).json({ application });
 }
 
@@ -23,13 +28,21 @@ export async function listMyApplicationsHandler(req: Request, res: Response): Pr
 
 export async function listApplicantsForJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const applications = await applicationsService.listApplicantsForJob(getParam(req, "id"), companyId);
+  const applications = await applicationsService.listApplicantsForJob(
+    getParam(req, "id"),
+    companyId,
+    req.user!.isDemo,
+  );
   res.json({ applications });
 }
 
 export async function screenJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const result = await applicationsService.triggerScreeningForJob(getParam(req, "id"), companyId);
+  const result = await applicationsService.triggerScreeningForJob(
+    getParam(req, "id"),
+    companyId,
+    req.user!.isDemo,
+  );
   res.status(202).json(result);
 }
 
@@ -40,6 +53,7 @@ export async function getAiResultHandler(req: Request, res: Response): Promise<v
     userId: req.user!.id,
     role,
     companyId,
+    isDemo: req.user!.isDemo,
   });
   res.json({ result });
 }
@@ -51,7 +65,7 @@ export async function updateApplicationStatusHandler(req: Request, res: Response
 
   const application = await applicationsService.updateApplicationStatus(
     getParam(req, "id"),
-    { userId: req.user!.id, role, companyId },
+    { userId: req.user!.id, role, companyId, isDemo: req.user!.isDemo },
     status,
     note,
   );

@@ -2,11 +2,12 @@ import { AiScreeningResult, Application, ApplicationEvent, Job, Resume, StudentP
 import type { ApplicationStatus } from "@tpo/shared";
 import { sendEmail } from "../../config/email.js";
 import { AppError } from "../../middleware/errorHandler.js";
+import { assertDemoScope } from "../../utils/demo.js";
 import { createNotification } from "../notifications/notifications.service.js";
 import { screenApplicationQueue } from "../../queue/queues.js";
 
-async function notifyUser(userId: string, type: string, title: string, body: string) {
-  await createNotification(userId, type, title, body);
+async function notifyUser(userId: string, type: string, title: string, body: string, isDemo: boolean) {
+  await createNotification(userId, type, title, body, isDemo);
   const user = await User.findById(userId);
   if (user) {
     await sendEmail({ to: user.get("email"), subject: title, html: `<p>${body}</p>` });
@@ -17,6 +18,7 @@ async function notifyUser(userId: string, type: string, title: string, body: str
 // Mirrors apps/ai-worker's AI_MAX_RESUMES_PER_BATCH; kept as a local constant here since
 // this is the side that decides batch size (by enqueuing), not the side that spends tokens.
 const MAX_RESUMES_PER_SCREENING_BATCH = 200;
+const MAX_DEMO_RESUMES_PER_SCREENING_BATCH = 5;
 
 // Recruiter/admin-driven forward flow (see ARCHITECTURE.md §9). "withdrawn" is
 // deliberately absent here — only the applicant can withdraw their own application.
@@ -37,13 +39,22 @@ async function recordEvent(
   fromStatus: string | null,
   toStatus: string,
   actorUserId: string,
+  isDemo: boolean,
   note?: string,
 ) {
-  await ApplicationEvent.create({ applicationId, fromStatus, toStatus, actorUserId, note });
+  await ApplicationEvent.create({
+    applicationId,
+    fromStatus,
+    toStatus,
+    actorUserId,
+    note,
+    ...(isDemo && { isDemo }),
+  });
 }
 
-export async function applyToJob(jobId: string, studentUserId: string, resumeId: string) {
+export async function applyToJob(jobId: string, studentUserId: string, resumeId: string, isDemo: boolean) {
   const job = await Job.findById(jobId);
+  if (job) assertDemoScope(job, isDemo, "Job not found");
   if (!job || job.get("status") !== "open") {
     throw new AppError(400, "This job is not currently accepting applications");
   }
@@ -90,14 +101,16 @@ export async function applyToJob(jobId: string, studentUserId: string, resumeId:
     studentId: profile._id,
     resumeId,
     status: "applied",
+    ...(isDemo && { isDemo }),
   });
-  await recordEvent(application._id.toString(), null, "applied", studentUserId);
+  await recordEvent(application._id.toString(), null, "applied", studentUserId, isDemo);
 
   await notifyUser(
     job.get("postedBy").toString(),
     "new_application",
     "New application received",
     `${profile.get("fullName")} applied to "${job.get("title")}".`,
+    isDemo,
   );
 
   return application;
@@ -111,21 +124,23 @@ export async function listMyApplications(studentUserId: string) {
     .sort({ createdAt: -1 });
 }
 
-async function assertOwnsJob(jobId: string, companyId: string | null) {
+async function assertOwnsJob(jobId: string, companyId: string | null, isDemo: boolean) {
   const job = await Job.findById(jobId);
   if (!job) {
     throw new AppError(404, "Job not found");
   }
+  assertDemoScope(job, isDemo, "Job not found");
   if (companyId !== null && job.get("companyId").toString() !== companyId) {
     throw new AppError(403, "You can only manage your own company's jobs");
   }
   return job;
 }
 
-export async function listApplicantsForJob(jobId: string, companyId: string | null) {
-  await assertOwnsJob(jobId, companyId);
+export async function listApplicantsForJob(jobId: string, companyId: string | null, isDemo: boolean) {
+  await assertOwnsJob(jobId, companyId, isDemo);
   const applications = await Application.find({ jobId })
     .populate("aiScreeningResultId")
+    .populate("studentId", "fullName department batchYear")
     .sort({ createdAt: -1 });
 
   // Scored applicants first (highest match on top), unscored ones after —
@@ -141,13 +156,13 @@ export async function listApplicantsForJob(jobId: string, companyId: string | nu
   });
 }
 
-export async function triggerScreeningForJob(jobId: string, companyId: string | null) {
-  const job = await assertOwnsJob(jobId, companyId);
+export async function triggerScreeningForJob(jobId: string, companyId: string | null, isDemo: boolean) {
+  const job = await assertOwnsJob(jobId, companyId, isDemo);
 
   const applications = await Application.find({
     jobId,
     aiScreeningResultId: { $exists: false },
-  }).limit(MAX_RESUMES_PER_SCREENING_BATCH);
+  }).limit(isDemo ? MAX_DEMO_RESUMES_PER_SCREENING_BATCH : MAX_RESUMES_PER_SCREENING_BATCH);
 
   const unscreened = {
     _id: { $in: applications.map((a) => a._id) },
@@ -194,7 +209,7 @@ export async function getAiResult(applicationId: string, actor: UpdateStatusActo
       throw new AppError(403, "You can only view your own application results");
     }
   } else {
-    await assertOwnsJob(application.get("jobId").toString(), actor.companyId);
+    await assertOwnsJob(application.get("jobId").toString(), actor.companyId, actor.isDemo);
   }
 
   const resultId = application.get("aiScreeningResultId");
@@ -212,6 +227,7 @@ interface UpdateStatusActor {
   userId: string;
   role: "student" | "recruiter" | "tpo_admin";
   companyId: string | null; // recruiter's own company; null for tpo_admin (no restriction)
+  isDemo: boolean;
 }
 
 export async function updateApplicationStatus(
@@ -240,7 +256,7 @@ export async function updateApplicationStatus(
       throw new AppError(400, `Cannot withdraw an application in status "${currentStatus}"`);
     }
   } else {
-    await assertOwnsJob(jobId, actor.companyId);
+    await assertOwnsJob(jobId, actor.companyId, actor.isDemo);
     const allowed = FORWARD_TRANSITIONS[currentStatus] ?? [];
     if (!allowed.includes(targetStatus)) {
       throw new AppError(
@@ -252,7 +268,7 @@ export async function updateApplicationStatus(
 
   application.set("status", targetStatus);
   await application.save();
-  await recordEvent(applicationId, currentStatus, targetStatus, actor.userId, note);
+  await recordEvent(applicationId, currentStatus, targetStatus, actor.userId, actor.isDemo, note);
 
   // Drives the placement-rate analytics in Phase 8 — an offer is the signal
   // StudentProfile.placementStatus otherwise never had a writer for.
@@ -270,6 +286,7 @@ export async function updateApplicationStatus(
         "application_withdrawn",
         "Candidate withdrew their application",
         `An applicant withdrew from "${job.get("title")}".`,
+        actor.isDemo,
       );
     } else {
       studentProfile ??= await StudentProfile.findById(application.get("studentId"));
@@ -279,6 +296,7 @@ export async function updateApplicationStatus(
           "status_change",
           "Your application status changed",
           `Your application to "${job.get("title")}" is now "${targetStatus}".`,
+          actor.isDemo,
         );
       }
     }

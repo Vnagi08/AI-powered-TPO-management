@@ -61,6 +61,8 @@ services:
         sync: false # fallback used only if RESEND_API_KEY is unset — see DEPLOYMENT.md §4
       - key: GMAIL_APP_PASSWORD
         sync: false
+      - key: DEMO_MODE
+        sync: false # optional: "true" enables the public demo logins — see DEPLOYMENT.md
       - key: SENTRY_DSN_SERVER
         sync: false # optional
 

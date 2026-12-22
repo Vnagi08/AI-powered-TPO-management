@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { Resend } from "resend";
 import { env } from "./env.js";
 import { logger } from "./logger.js";
+import { isDemoEmail } from "../utils/demo.js";
 
 const resend = env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
 
@@ -34,6 +35,9 @@ export const hasEmailProvider = Boolean(resend) || Boolean(gmailTransport);
  * auth.service.ts).
  */
 export async function sendEmail(input: SendEmailInput): Promise<void> {
+  // Demo addresses don't exist, and bounces would hurt the sender's reputation.
+  if (isDemoEmail(input.to)) return;
+
   if (resend) {
     const result = await resend.emails.send({
       from: env.EMAIL_FROM ?? "no-reply@your-domain.com",

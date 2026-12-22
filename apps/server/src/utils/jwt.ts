@@ -6,6 +6,8 @@ import { env } from "../config/env.js";
 export interface AccessTokenPayload {
   sub: string;
   role: UserRole;
+  /** Present only on tokens for demo accounts. */
+  demo?: true;
 }
 
 export interface RefreshTokenPayload {

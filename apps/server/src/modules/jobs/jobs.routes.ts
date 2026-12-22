@@ -6,6 +6,7 @@ import {
   screenJobHandler,
 } from "../applications/applications.controller.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { demoHourlyLimit } from "../../middleware/demo.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import {
@@ -20,7 +21,13 @@ export const jobsRouter = Router();
 
 jobsRouter.use(requireAuth);
 
-jobsRouter.post("/", requireRole("recruiter"), validateBody(createJobSchema), asyncHandler(createJobHandler));
+jobsRouter.post(
+  "/",
+  requireRole("recruiter"),
+  demoHourlyLimit(10, "creating jobs"),
+  validateBody(createJobSchema),
+  asyncHandler(createJobHandler),
+);
 jobsRouter.get("/", asyncHandler(listJobsHandler));
 jobsRouter.get("/:id", asyncHandler(getJobHandler));
 jobsRouter.patch(
@@ -42,4 +49,9 @@ jobsRouter.get(
   requireRole("recruiter", "tpo_admin"),
   asyncHandler(listApplicantsForJobHandler),
 );
-jobsRouter.post("/:id/screen", requireRole("recruiter", "tpo_admin"), asyncHandler(screenJobHandler));
+jobsRouter.post(
+  "/:id/screen",
+  requireRole("recruiter", "tpo_admin"),
+  demoHourlyLimit(5, "AI screening"),
+  asyncHandler(screenJobHandler),
+);

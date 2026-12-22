@@ -24,6 +24,8 @@ const jobSchema = new Schema(
     },
     applicationDeadline: { type: Date, required: true },
     status: { type: String, enum: ["draft", "open", "closed"], default: "draft", index: true },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: true },
 );

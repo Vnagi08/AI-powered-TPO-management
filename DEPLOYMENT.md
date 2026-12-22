@@ -127,7 +127,24 @@ curl https://<your-render-server-url>/health/ready   # confirms Atlas + Upstash 
 
 Then in the browser: register a real account, verify via the real email you receive if `RESEND_API_KEY` is set (not a server log this time), log in, complete a profile, post/apply to a job, upload a real resume and confirm it parses with real Gemini output (not a DRY_RUN fixture), run a real semantic search, and check the Atlas Vector Search index is actually being hit (Atlas's own query metrics, or watch for the absence of the brute-force fallback's cost at scale). Also confirm the `tpo_admin` account from step 6 can log in and see the analytics dashboard.
 
-## 12. Ongoing
+## 12. Public demo (optional)
+
+Adds "Try as Student / Recruiter / TPO Admin" buttons to the landing page, with fictional data that is kept apart from real data in both directions.
+
+1. In `apps/server/.env` (gitignored), set the same variables as the API, with the production `MONGODB_URI`, `GEMINI_API_KEY` and `GEMINI_EMBEDDING_MODEL`. Without the Gemini key, demo resumes get stand-in embeddings and demo search returns meaningless results.
+2. Deploy the code that contains the demo feature **before** seeding. Older versions don't separate demo data, so real users would see it.
+3. Preview, then seed:
+   ```bash
+   npm run seed:demo --workspace=apps/server -- --dry-run
+   npm run seed:demo --workspace=apps/server
+   ```
+4. Set `DEMO_MODE=true` on the Render service. Setting it back to `false` ends demo sessions immediately.
+
+**Resetting:** rerun `seed:demo`. It deletes only documents marked `isDemo: true` and recreates them. Nothing resets the demo automatically, and open jobs reach their deadline 90 days after each seed.
+
+**What demo users can't do:** change account details, upload resumes, add companies, or reach any real data. AI screening (5 per hour), searches (60) and new jobs (10) are capped per demo account, shared by all visitors.
+
+## 13. Ongoing
 
 - **GitHub Dependabot alerts:** Settings → Security → enable, to catch new vulnerabilities between CI runs (CI's `npm audit --audit-level=critical` only runs on push/PR).
 - **Monitoring:** Render and Vercel both have basic uptime/log dashboards built in; Sentry (if configured) catches application errors. UptimeRobot or similar for external uptime pings is the next step if you want alerting beyond that.

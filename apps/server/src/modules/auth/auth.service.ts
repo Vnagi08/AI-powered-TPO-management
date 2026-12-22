@@ -1,9 +1,10 @@
 import { User } from "@tpo/db";
-import type { LoginInput, RegisterInput, ResetPasswordInput } from "@tpo/shared";
+import type { DemoLoginInput, LoginInput, RegisterInput, ResetPasswordInput } from "@tpo/shared";
 import { env } from "../../config/env.js";
 import { hasEmailProvider, sendEmail } from "../../config/email.js";
 import { logger } from "../../config/logger.js";
 import { AppError } from "../../middleware/errorHandler.js";
+import { DEMO_LOGIN_EMAILS, isDemoEmail } from "../../utils/demo.js";
 import { comparePassword, hashPassword } from "../../utils/password.js";
 import { generateRandomToken } from "../../utils/randomToken.js";
 import { compareTokenHash, hashToken } from "../../utils/tokenHash.js";
@@ -19,6 +20,10 @@ export interface AuthTokens {
 }
 
 export async function register(input: RegisterInput): Promise<SafeUser> {
+  if (isDemoEmail(input.email)) {
+    throw new AppError(400, "This email domain is reserved for demo accounts");
+  }
+
   const existing = await User.findOne({ email: input.email });
   if (existing) {
     throw new AppError(409, "An account with this email already exists");
@@ -77,11 +82,27 @@ export async function verifyEmail(token: string): Promise<void> {
   await user.save();
 }
 
-async function issueTokens(userId: string, role: SafeUser["role"]): Promise<AuthTokens> {
-  const accessToken = signAccessToken({ sub: userId, role });
-  const refreshToken = signRefreshToken({ sub: userId });
-  await User.findByIdAndUpdate(userId, { refreshTokenHash: hashToken(refreshToken) });
-  return { accessToken, refreshToken };
+async function issueTokens(user: SafeUser): Promise<AuthTokens> {
+  const refreshToken = signRefreshToken({ sub: user.id });
+  // Many visitors share each demo account at once. Storing one token per account would
+  // make reuse detection log them all out, so demo sessions rely on the signature alone.
+  if (user.isDemo) {
+    return { accessToken: signAccessToken({ sub: user.id, role: user.role, demo: true }), refreshToken };
+  }
+  await User.findByIdAndUpdate(user.id, { refreshTokenHash: hashToken(refreshToken) });
+  return { accessToken: signAccessToken({ sub: user.id, role: user.role }), refreshToken };
+}
+
+export async function demoLogin({ role }: DemoLoginInput): Promise<AuthTokens & { user: SafeUser }> {
+  if (!env.DEMO_MODE) {
+    throw new AppError(404, "Demo mode is not enabled");
+  }
+  const user = await User.findOne({ email: DEMO_LOGIN_EMAILS[role], role, isDemo: true });
+  if (!user) {
+    throw new AppError(503, "The demo isn't set up yet — please try again later");
+  }
+  const safeUser = toSafeUser(user);
+  return { ...(await issueTokens(safeUser)), user: safeUser };
 }
 
 export async function login(input: LoginInput): Promise<AuthTokens & { user: SafeUser }> {
@@ -98,8 +119,8 @@ export async function login(input: LoginInput): Promise<AuthTokens & { user: Saf
     throw new AppError(403, "Please verify your email before logging in");
   }
 
-  const tokens = await issueTokens(user._id.toString(), user.get("role"));
-  return { ...tokens, user: toSafeUser(user) };
+  const safeUser = toSafeUser(user);
+  return { ...(await issueTokens(safeUser)), user: safeUser };
 }
 
 export async function refresh(presentedToken: string): Promise<AuthTokens & { user: SafeUser }> {
@@ -111,6 +132,10 @@ export async function refresh(presentedToken: string): Promise<AuthTokens & { us
   }
 
   const user = await User.findById(payload.sub).select("+refreshTokenHash");
+  if (user?.get("isDemo") && env.DEMO_MODE) {
+    const safeUser = toSafeUser(user);
+    return { ...(await issueTokens(safeUser)), user: safeUser };
+  }
   const storedHash = user?.get("refreshTokenHash") as string | undefined;
   if (!user || !storedHash) {
     throw new AppError(401, "Session no longer valid — please log in again");
@@ -125,8 +150,8 @@ export async function refresh(presentedToken: string): Promise<AuthTokens & { us
     throw new AppError(401, "Session invalidated — please log in again");
   }
 
-  const tokens = await issueTokens(user._id.toString(), user.get("role"));
-  return { ...tokens, user: toSafeUser(user) };
+  const safeUser = toSafeUser(user);
+  return { ...(await issueTokens(safeUser)), user: safeUser };
 }
 
 export async function logout(presentedToken: string | undefined): Promise<void> {
@@ -143,7 +168,8 @@ export async function forgotPassword(email: string): Promise<void> {
   const user = await User.findOne({ email });
   // Always behave the same whether or not the account exists — avoids leaking
   // which emails are registered.
-  if (!user) return;
+  // Demo accounts have no password to reset.
+  if (!user || user.get("isDemo")) return;
 
   const passwordResetToken = generateRandomToken();
   user.set("passwordResetToken", passwordResetToken);

@@ -6,6 +6,8 @@ const companySchema = new Schema(
     website: { type: String },
     industry: { type: String },
     verifiedByAdmin: { type: Boolean, default: false },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: true },
 );
