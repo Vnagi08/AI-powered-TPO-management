@@ -479,17 +479,18 @@ GET    /companies
 PATCH  /companies/:id/verify               (tpo_admin)
 
 POST   /jobs                               (recruiter)
-GET    /jobs                               (filterable: dept, status, deadline)
+GET    /jobs                               (filterable: dept, status, deadline; paged)
 GET    /jobs/:id
 PATCH  /jobs/:id                           (owning recruiter / admin)
 POST   /jobs/:id/publish                   (recruiter)
 
 POST   /jobs/:id/applications              (student — apply)
-GET    /jobs/:id/applications              (recruiter/admin — ranked list)
+GET    /jobs/:id/applications              (recruiter/admin — ranked list; paged)
 GET    /applications/me                    (student — own applications)
 PATCH  /applications/:id/status            (recruiter/admin)
 
 POST   /jobs/:id/screen                    (recruiter/admin — trigger AI screening batch)
+POST   /applications/:id/rescore           (recruiter/admin — score one applicant again)
 GET    /applications/:id/ai-result
 
 POST   /search/resumes                     (recruiter/admin — semantic search)
@@ -501,6 +502,8 @@ GET    /analytics/departments/:dept
 GET    /notifications
 PATCH  /notifications/:id/read
 ```
+
+Paged lists take `?page=&limit=` (default 20, max 50) and return `{ items, page, limit, total }`.
 
 Every request body validated by a Zod schema from `packages/shared` via a `validate(schema)` middleware — the same schema can be imported client-side for form validation, eliminating drift.
 

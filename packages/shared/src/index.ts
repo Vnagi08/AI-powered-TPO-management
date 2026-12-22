@@ -4,6 +4,7 @@ export * from "./schemas/job.schema.js";
 export * from "./schemas/application.schema.js";
 export * from "./schemas/ai.schema.js";
 export * from "./schemas/company.schema.js";
+export * from "./schemas/pagination.schema.js";
 export * from "./schemas/profile.schema.js";
 export * from "./schemas/search.schema.js";
 export * from "./queue-contracts/index.js";

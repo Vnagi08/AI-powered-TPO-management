@@ -1,28 +1,36 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getStudentProfile, listResumes } from "../features/profile/profileApi";
 import { applyToJob, listOpenJobs, type JobRecord } from "../features/jobs/jobsApi";
 import { useAuth } from "../features/auth/AuthContext";
 import { extractErrorMessage } from "../lib/errors";
+import { Pagination } from "../components/Pagination";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Badge";
 
 export default function JobsPage() {
   const { user } = useAuth();
-  const jobsQuery = useQuery({ queryKey: ["jobs", "open"], queryFn: listOpenJobs });
+  const [page, setPage] = useState(1);
+  const jobsQuery = useQuery({
+    queryKey: ["jobs", "open", page],
+    queryFn: () => listOpenJobs(page),
+    placeholderData: keepPreviousData,
+  });
 
   return (
     <div className="space-y-4">
       <h1 className="text-lg font-semibold text-slate-900">Open jobs</h1>
 
-      {jobsQuery.data?.length === 0 && (
+      {jobsQuery.data?.total === 0 && (
         <p className="text-sm text-slate-600">No open jobs right now — check back later.</p>
       )}
 
-      {jobsQuery.data?.map((job) => (
+      {jobsQuery.data?.items.map((job) => (
         <JobCard key={job.id} job={job} userId={user?.id} />
       ))}
+
+      <Pagination data={jobsQuery.data} onChange={setPage} />
     </div>
   );
 }

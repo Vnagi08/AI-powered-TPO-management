@@ -13,14 +13,21 @@ export interface JobRecord {
   companyId: string;
 }
 
-export async function listOpenJobs(): Promise<JobRecord[]> {
-  const { data } = await apiClient.get("/jobs");
-  return data.jobs;
+export interface Page<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
 }
 
-export async function listMyCompanyJobs(): Promise<JobRecord[]> {
-  const { data } = await apiClient.get("/jobs", { params: { mine: "true" } });
-  return data.jobs;
+export async function listOpenJobs(page: number): Promise<Page<JobRecord>> {
+  const { data } = await apiClient.get("/jobs", { params: { page } });
+  return data;
+}
+
+export async function listMyCompanyJobs(page: number): Promise<Page<JobRecord>> {
+  const { data } = await apiClient.get("/jobs", { params: { mine: "true", page } });
+  return data;
 }
 
 export async function getJob(id: string): Promise<JobRecord> {
@@ -72,6 +79,7 @@ export interface ApplicationRecord {
   resumeId: string;
   status: string;
   createdAt: string;
+  updatedAt: string;
   // Populated on the recruiter's applicant list (listApplicantsForJob) once screened.
   aiScreeningResultId?: AiScreeningResult | string;
   screeningStatus?: "pending" | "done" | "failed";
@@ -83,9 +91,9 @@ export async function listMyApplications(): Promise<ApplicationRecord[]> {
   return data.applications;
 }
 
-export async function listApplicantsForJob(jobId: string): Promise<ApplicationRecord[]> {
-  const { data } = await apiClient.get(`/jobs/${jobId}/applications`);
-  return data.applications;
+export async function listApplicantsForJob(jobId: string, page: number): Promise<Page<ApplicationRecord>> {
+  const { data } = await apiClient.get(`/jobs/${jobId}/applications`, { params: { page } });
+  return data;
 }
 
 export async function updateApplicationStatus(
@@ -95,6 +103,10 @@ export async function updateApplicationStatus(
 ): Promise<ApplicationRecord> {
   const { data } = await apiClient.patch(`/applications/${applicationId}/status`, { status, note });
   return data.application;
+}
+
+export async function rescoreApplicant(applicationId: string): Promise<void> {
+  await apiClient.post(`/applications/${applicationId}/rescore`);
 }
 
 export async function screenJobApplicants(jobId: string): Promise<{ enqueued: number }> {

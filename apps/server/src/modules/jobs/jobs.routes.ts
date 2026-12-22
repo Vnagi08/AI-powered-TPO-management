@@ -6,7 +6,7 @@ import {
   screenJobHandler,
 } from "../applications/applications.controller.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
-import { demoHourlyLimit } from "../../middleware/demo.js";
+import { demoHourlyLimit, demoScreeningLimit } from "../../middleware/demo.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import {
@@ -52,6 +52,6 @@ jobsRouter.get(
 jobsRouter.post(
   "/:id/screen",
   requireRole("recruiter", "tpo_admin"),
-  demoHourlyLimit(5, "AI screening"),
+  demoScreeningLimit,
   asyncHandler(screenJobHandler),
 );

@@ -1,0 +1,19 @@
+name: Keep demo awake
+
+# Render's free service sleeps after 15 minutes without traffic, and waking takes about 40
+# seconds. This pings it from 08:00 to 23:00 IST. Cron times are UTC, which is 5:30 behind.
+on:
+  schedule:
+    - cron: "30,44,58 2 * * *" # 08:00-08:28 IST
+    - cron: "*/14 3-16 * * *" # 08:30-22:26 IST
+    - cron: "0,14,28 17 * * *" # 22:30-22:58 IST
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl --fail --silent --show-error --max-time 90 --retry 2 https://tpo-server.onrender.com/health

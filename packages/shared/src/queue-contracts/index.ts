@@ -16,4 +16,6 @@ export interface ScreenApplicationJobData {
   applicationId: string;
   jobId: string;
   resumeId: string;
+  /** Score again and replace the existing result. Without it, a scored application is skipped. */
+  rescore?: boolean;
 }

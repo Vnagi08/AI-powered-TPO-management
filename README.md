@@ -1,8 +1,10 @@
 # AI-Powered TPO Management System
 
-**Live demo: [ai-powered-tpo-management.vercel.app](https://ai-powered-tpo-management.vercel.app)** — click **Try as Student**, **Recruiter** or **TPO Admin**. No sign-up needed.
+**Live demo: [ai-powered-tpo-management.vercel.app](https://ai-powered-tpo-management.vercel.app)**
 
-> The API runs on a free server that sleeps when idle, so the first visit can take up to a minute to load.
+**Try it:** open the live demo and click **Try as Student**, **Try as Recruiter** or **Try as TPO Admin**. No sign-up or password needed.
+
+> The first load can take about 40 seconds, because the API runs on a free server that sleeps when idle. The demo buttons appear once it is awake.
 
 A campus placement platform for students, recruiters and Training & Placement Office (TPO) admins. Students upload a resume and apply to jobs. Gemini reads each resume, scores it against the job description and explains the score, so recruiters start from a ranked shortlist, and can search every resume by meaning instead of keywords. The placement office tracks results as they happen.
 
@@ -15,7 +17,7 @@ A campus placement platform for students, recruiters and Training & Placement Of
 
 **Recruiters**
 - Post jobs with required skills and eligibility rules
-- Screen applicants with AI: a 0–100 score, matched and missing skills, and written reasoning
+- Screen applicants with AI: a 0–100 score, matched and missing skills, and written reasoning, with a rescore button for each applicant
 - Search resumes in plain language, such as "backend engineer with cloud experience"
 - Move applicants from screening to offer, and see the pipeline as a chart
 

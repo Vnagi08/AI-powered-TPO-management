@@ -1,5 +1,5 @@
-import { AiScreeningResult, Application, ApplicationEvent, Job, Resume, StudentProfile, User } from "@tpo/db";
-import type { ApplicationStatus } from "@tpo/shared";
+import { AiScreeningResult, Application, ApplicationEvent, Job, Resume, StudentProfile, User, mongoose } from "@tpo/db";
+import type { ApplicationStatus, PaginationInput } from "@tpo/shared";
 import { sendEmail } from "../../config/email.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { assertDemoScope } from "../../utils/demo.js";
@@ -136,24 +136,45 @@ async function assertOwnsJob(jobId: string, companyId: string | null, isDemo: bo
   return job;
 }
 
-export async function listApplicantsForJob(jobId: string, companyId: string | null, isDemo: boolean) {
-  await assertOwnsJob(jobId, companyId, isDemo);
-  const applications = await Application.find({ jobId })
-    .populate("aiScreeningResultId")
-    .populate("studentId", "fullName department batchYear")
-    .sort({ createdAt: -1 });
+/**
+ * Scored applicants first (highest match on top), unscored ones after — the "ranked
+ * applicant view" from ARCHITECTURE.md §7.3. The score lives in another collection, so the
+ * database joins it before sorting: ranking must cover every applicant, not just one page.
+ */
+export async function listApplicantsForJob(
+  jobId: string,
+  companyId: string | null,
+  isDemo: boolean,
+  { page, limit }: PaginationInput,
+) {
+  const job = await assertOwnsJob(jobId, companyId, isDemo);
+  const [ranked, total] = await Promise.all([
+    Application.aggregate<{ _id: mongoose.Types.ObjectId }>([
+      { $match: { jobId: job._id } },
+      {
+        $lookup: {
+          from: AiScreeningResult.collection.name,
+          localField: "aiScreeningResultId",
+          foreignField: "_id",
+          pipeline: [{ $project: { matchScore: 1 } }],
+          as: "result",
+        },
+      },
+      { $project: { createdAt: 1, score: { $first: "$result.matchScore" } } },
+      // A missing score sorts below every number. _id breaks ties, so pages never overlap.
+      { $sort: { score: -1, createdAt: -1, _id: -1 } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+    ]),
+    Application.countDocuments({ jobId: job._id }),
+  ]);
 
-  // Scored applicants first (highest match on top), unscored ones after —
-  // this is the "ranked applicant view" from ARCHITECTURE.md §7.3: sorting by
-  // each candidate's individually-explainable score, not a separate ranking call.
-  return applications.sort((a, b) => {
-    const scoreA = (a.get("aiScreeningResultId") as { matchScore?: number } | null)?.matchScore;
-    const scoreB = (b.get("aiScreeningResultId") as { matchScore?: number } | null)?.matchScore;
-    if (scoreA === undefined && scoreB === undefined) return 0;
-    if (scoreA === undefined) return 1;
-    if (scoreB === undefined) return -1;
-    return scoreB - scoreA;
-  });
+  const applications = await Application.find({ _id: { $in: ranked.map((r) => r._id) } })
+    .populate("aiScreeningResultId")
+    .populate("studentId", "fullName department batchYear");
+  const byId = new Map(applications.map((a) => [a.id as string, a]));
+  const items = ranked.flatMap((r) => byId.get(r._id.toString()) ?? []);
+  return { items, page, limit, total };
 }
 
 export async function triggerScreeningForJob(jobId: string, companyId: string | null, isDemo: boolean) {
@@ -195,6 +216,39 @@ export async function triggerScreeningForJob(jobId: string, companyId: string | 
   }
 
   return { enqueued: applications.length };
+}
+
+/** Scores one applicant again. The worker keeps the current result until the new one is saved. */
+export async function rescoreApplication(applicationId: string, companyId: string | null, isDemo: boolean) {
+  const application = mongoose.isValidObjectId(applicationId) ? await Application.findById(applicationId) : null;
+  if (!application) {
+    throw new AppError(404, "Application not found");
+  }
+  await assertOwnsJob(application.get("jobId").toString(), companyId, isDemo);
+  if (!application.get("aiScreeningResultId")) {
+    throw new AppError(409, "This applicant has not been scored yet");
+  }
+
+  application.set({ screeningStatus: "pending", screeningError: undefined });
+  await application.save();
+  try {
+    // The same deduplication id as normal screening: clicking twice queues one job.
+    await screenApplicationQueue.add(
+      "screen-application",
+      {
+        applicationId,
+        jobId: application.get("jobId").toString(),
+        resumeId: application.get("resumeId").toString(),
+        rescore: true,
+      },
+      { deduplication: { id: applicationId } },
+    );
+  } catch (err) {
+    application.set({ screeningStatus: "failed", screeningError: "Could not start rescoring. Please try again." });
+    await application.save();
+    throw err;
+  }
+  return application;
 }
 
 export async function getAiResult(applicationId: string, actor: UpdateStatusActor) {

@@ -1,5 +1,7 @@
 import cron from "node-cron";
+import { env } from "../config/env.js";
 import { logger } from "../config/logger.js";
+import { RESET_GUARD_MS, RESET_OVERDUE_MS, resetDemoIfDue } from "../demo/reset.js";
 import { runRecruiterDigest } from "./recruiterDigest.js";
 
 /**
@@ -15,4 +17,15 @@ export function startCronJobs(): void {
     runRecruiterDigest().catch((err) => logger.error({ err }, "Recruiter digest cron failed"));
   });
   logger.info("Cron jobs scheduled (recruiter digest: daily 08:00)");
+
+  if (env.DEMO_MODE) {
+    const reset = (minAgeMs: number) => {
+      resetDemoIfDue(minAgeMs).catch((err) => logger.error({ err }, "Demo reset failed"));
+    };
+    cron.schedule("0 3 * * 0", () => reset(RESET_GUARD_MS), { timezone: "Asia/Kolkata" });
+    // A free Render instance is normally asleep at that hour and the run is lost, so an
+    // overdue reset also happens the next time the server starts.
+    reset(RESET_OVERDUE_MS);
+    logger.info("Demo reset scheduled (Sundays 03:00 IST)");
+  }
 }

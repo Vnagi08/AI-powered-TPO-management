@@ -1,7 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Field } from "../components/Field";
+import { Pagination } from "../components/Pagination";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
@@ -16,7 +17,12 @@ const STATUS_TONES: Record<string, BadgeTone> = {
 
 export default function MyJobsPage() {
   const queryClient = useQueryClient();
-  const jobsQuery = useQuery({ queryKey: ["jobs", "mine"], queryFn: listMyCompanyJobs });
+  const [page, setPage] = useState(1);
+  const jobsQuery = useQuery({
+    queryKey: ["jobs", "mine", page],
+    queryFn: () => listMyCompanyJobs(page),
+    placeholderData: keepPreviousData,
+  });
 
   const [form, setForm] = useState({
     title: "",
@@ -53,6 +59,7 @@ export default function MyJobsPage() {
         eligibleBatchYears: "",
         applicationDeadline: "",
       });
+      setPage(1); // the new job is at the top of the first page
       await queryClient.invalidateQueries({ queryKey: ["jobs", "mine"] });
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -71,7 +78,7 @@ export default function MyJobsPage() {
       <h1 className="text-lg font-semibold text-slate-900">My jobs</h1>
 
       <Card padded={false} className="divide-y divide-slate-100">
-        {jobsQuery.data?.map((job) => (
+        {jobsQuery.data?.items.map((job) => (
           <div key={job.id} className="flex items-center justify-between p-4">
             <div>
               <p className="text-sm font-medium text-slate-900">{job.title}</p>
@@ -92,8 +99,10 @@ export default function MyJobsPage() {
             </div>
           </div>
         ))}
-        {jobsQuery.data?.length === 0 && <p className="p-4 text-sm text-slate-600">No jobs posted yet.</p>}
+        {jobsQuery.data?.total === 0 && <p className="p-4 text-sm text-slate-600">No jobs posted yet.</p>}
       </Card>
+
+      <Pagination data={jobsQuery.data} onChange={setPage} />
 
       <Card>
         <h2 className="text-sm font-semibold text-slate-900">Post a new job</h2>

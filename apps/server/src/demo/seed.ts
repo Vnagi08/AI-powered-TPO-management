@@ -279,7 +279,6 @@ export async function seedDemo(now = new Date()): Promise<{ deleted: Counts; cre
   const deleted = await deleteDemo();
 
   await Company.insertMany(docs.companies);
-  await User.insertMany(docs.users.map((u) => ({ ...u, passwordHash })));
   await RecruiterProfile.insertMany(docs.recruiterProfiles);
   await StudentProfile.insertMany(docs.studentProfiles);
   await Resume.insertMany(resumes);
@@ -288,6 +287,9 @@ export async function seedDemo(now = new Date()): Promise<{ deleted: Counts; cre
   await ApplicationEvent.insertMany(docs.applicationEvents);
   await AiScreeningResult.insertMany(docs.aiScreeningResults);
   await Notification.insertMany(docs.notifications);
+  // Last: their creation date marks a complete reset (see reset.ts), and nobody can log in
+  // to a half-filled demo.
+  await User.insertMany(docs.users.map((u) => ({ ...u, passwordHash })));
 
   return { deleted, created: countDocuments(docs) };
 }

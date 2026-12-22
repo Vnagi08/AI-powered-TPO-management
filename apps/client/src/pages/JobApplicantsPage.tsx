@@ -1,13 +1,16 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useState } from "react";
 import {
   listApplicantsForJob,
+  rescoreApplicant,
   screenJobApplicants,
   updateApplicationStatus,
   type AiScreeningResult,
+  type ApplicationRecord,
 } from "../features/jobs/jobsApi";
 import { extractErrorMessage } from "../lib/errors";
+import { Pagination } from "../components/Pagination";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
@@ -28,20 +31,33 @@ const RECOMMENDATION_TONES: Record<string, BadgeTone> = {
   not_a_fit: "danger",
 };
 
+// A job is retried for about 15 minutes. If one is still pending long after that, it was
+// lost, so let the recruiter start another.
+const RESCORE_STUCK_MS = 30 * 60 * 1000;
+
+function isRescoring(app: ApplicationRecord): boolean {
+  return app.screeningStatus === "pending" && Date.now() - Date.parse(app.updatedAt) < RESCORE_STUCK_MS;
+}
+
 export default function JobApplicantsPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [isScreening, setIsScreening] = useState(false);
+  const [page, setPage] = useState(1);
   const applicantsQuery = useQuery({
-    queryKey: ["applicants", id],
-    queryFn: () => listApplicantsForJob(id!),
+    queryKey: ["applicants", id, page],
+    queryFn: () => listApplicantsForJob(id!, page),
     enabled: !!id,
+    placeholderData: keepPreviousData,
     // Poll while a screening batch we just triggered is still running.
-    // Retries can take 15+ minutes, so keep checking slowly for any still pending.
+    // A pending result usually takes seconds, but retries can take 15+ minutes: check
+    // quickly for the first minute, then slowly.
     refetchInterval: (query) => {
       if (isScreening) return 2000;
-      return query.state.data?.some((a) => a.screeningStatus === "pending") ? 15_000 : false;
+      const pending = query.state.data?.items.filter((a) => a.screeningStatus === "pending") ?? [];
+      if (pending.length === 0) return false;
+      return pending.some((a) => Date.now() - Date.parse(a.updatedAt) < 60_000) ? 3000 : 15_000;
     },
   });
 
@@ -53,6 +69,16 @@ export default function JobApplicantsPage() {
     } catch (err) {
       setError(extractErrorMessage(err));
     }
+  }
+
+  async function handleRescore(applicationId: string) {
+    setError(null);
+    try {
+      await rescoreApplicant(applicationId);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
+    await queryClient.invalidateQueries({ queryKey: ["applicants", id] });
   }
 
   async function handleScreen() {
@@ -86,7 +112,7 @@ export default function JobApplicantsPage() {
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <Card padded={false} className="divide-y divide-slate-100">
-        {applicantsQuery.data?.map((app) => {
+        {applicantsQuery.data?.items.map((app) => {
           const result: AiScreeningResult | undefined =
             typeof app.aiScreeningResultId === "object" ? app.aiScreeningResultId : undefined;
           return (
@@ -106,8 +132,18 @@ export default function JobApplicantsPage() {
                 <div className="flex items-center gap-2">
                   {result && (
                     <Badge tone={RECOMMENDATION_TONES[result.recommendation]}>
-                      {result.matchScore} · {result.recommendation.replace("_", " ")}
+                      {result.matchScore} · {result.recommendation.replaceAll("_", " ")}
                     </Badge>
+                  )}
+                  {result && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={isRescoring(app)}
+                      onClick={() => handleRescore(app.id)}
+                    >
+                      {isRescoring(app) ? "Rescoring…" : "Rescore"}
+                    </Button>
                   )}
                   {!result && app.screeningStatus === "pending" && <Badge tone="warning">Screening…</Badge>}
                   {!result && app.screeningStatus === "failed" && <Badge tone="danger">Screening failed</Badge>}
@@ -123,6 +159,11 @@ export default function JobApplicantsPage() {
                   {app.screeningError} Use “Screen unscored applicants with AI” to retry.
                 </p>
               )}
+              {result && app.screeningStatus === "failed" && (
+                <p className="mt-2 text-xs text-red-600">
+                  {app.screeningError} The previous score is still shown.
+                </p>
+              )}
               {result && (
                 <p className="mt-2 text-xs text-slate-600">
                   {result.reasoning}
@@ -133,10 +174,12 @@ export default function JobApplicantsPage() {
             </div>
           );
         })}
-        {applicantsQuery.data?.length === 0 && (
+        {applicantsQuery.data?.total === 0 && (
           <p className="p-4 text-sm text-slate-600">No applicants yet.</p>
         )}
       </Card>
+
+      <Pagination data={applicantsQuery.data} onChange={setPage} />
     </div>
   );
 }

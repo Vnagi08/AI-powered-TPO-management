@@ -83,23 +83,24 @@ This codebase is a **deployable template**: one instance of this repo per colleg
 
 ## 8. Deploy the backend (Render)
 
-The API and the AI worker run together in **one free web service**, `tpo-server`, because Render has no free background workers. The worker runs in the background of the same instance. Two consequences:
+The API and the AI worker run together in **one free web service**, `tpo-server`, because Render has no free background workers. `scripts/start.mjs` starts both. Three consequences:
 
 - A free service sleeps after 15 minutes without traffic, and the worker sleeps with it. Queued jobs and waiting retries continue at the next request.
-- If the worker process crashes, the API keeps running and Render won't restart the worker. If resumes stop parsing, check the logs and restart the service.
+- If either process exits, the other is stopped too and Render restarts the service. The log line starting with `[start]` says which one exited.
+- A worker that can't start (for example, because `GEMINI_API_KEY` is missing) therefore takes the API down with it. Check the worker's settings first if a deploy keeps restarting.
 
 **Option A — Blueprint:** push `render.yaml` (already in the repo root) to your git repo, then in the Render dashboard: New → Blueprint → connect the repo. Render creates `tpo-server` and prompts for every env var marked `sync: false` — paste in the values from steps 1–7, and generate the two JWT secrets with `openssl rand -hex 32` (run it once for each). The admin account still needs the `seed:admin` script from step 6, run once the service is live.
 
 **Option B — manual:** create a Web Service on the free plan, pointing at the repo root:
 
 - **Build command:** `npm ci --include=dev && npm run build --workspace=packages/shared && npm run build --workspace=packages/db && npm run build --workspace=apps/server && npm run build --workspace=apps/ai-worker`
-- **Start command:** `node apps/ai-worker/dist/worker.js & node apps/server/dist/server.js`
+- **Start command:** `node scripts/start.mjs`
 - **Health check path:** `/health`
 - **Env vars:** the list in `render.yaml`
 
 **Node version:** `.nvmrc` and `engines` in the root `package.json` pin the Node major for Render, Vercel and CI. Change both together.
 
-**Scaling up:** on a paid plan, the worker can move to its own Background Worker with start command `node apps/ai-worker/dist/worker.js`. Remove the worker from the web service's start command when you do.
+**Scaling up:** on a paid plan, the worker can move to its own Background Worker with start command `node apps/ai-worker/dist/worker.js`. Change the web service's start command to `node apps/server/dist/server.js` when you do.
 
 Once deployed, note the server's public URL (e.g. `https://tpo-server.onrender.com`) and put it in the `/api` rewrite in `vercel.json`. Vercel proxies `/api/*` there, so the browser sees one origin and the refresh cookie is first-party.
 
@@ -140,11 +141,22 @@ Adds "Try as Student / Recruiter / TPO Admin" buttons to the landing page, with 
    ```
 4. Set `DEMO_MODE=true` on the Render service. Setting it back to `false` ends demo sessions immediately.
 
-**Resetting:** rerun `seed:demo`. It deletes only documents marked `isDemo: true` and recreates them. Nothing resets the demo automatically, and open jobs reach their deadline 90 days after each seed.
+**Resetting:** rerun `seed:demo`. It deletes only documents marked `isDemo: true` and recreates them. Open jobs reach their deadline 90 days after each seed.
 
-**What demo users can't do:** change account details, upload resumes, add companies, or reach any real data. AI screening (5 per hour), searches (60) and new jobs (10) are capped per demo account, shared by all visitors.
+**Automatic reset:** with `DEMO_MODE=true`, the server does the same every Sunday at 03:00 IST, unless the demo was reset in the last 6 days. A sleeping free instance misses that time, so the server also checks when it starts and resets a demo that is more than 7 days old or has no demo accounts. This means a new deployment with `DEMO_MODE=true` fills in the demo by itself. The log line `Demo data reset` lists what was deleted and created.
 
-## 13. Ongoing
+**What demo users can't do:** change account details, upload resumes, add companies, or reach any real data. AI screening and rescoring (5 per hour together), searches (60) and new jobs (10) are capped per demo account, shared by all visitors.
+
+## 13. Keeping the demo awake (optional)
+
+`.github/workflows/keep-alive.yml` requests `/health` every 14 minutes from 08:00 to 23:00 IST, so visitors rarely wait about 40 seconds for the free instance to wake.
+
+- **For your own deployment,** change the URL in the workflow, or delete the file.
+- **GitHub disables scheduled workflows after 60 days without repository activity.** Re-enable it under Actions → Keep demo awake → Enable workflow, or push a commit.
+- **GitHub can start scheduled runs late or skip them** when it is busy, so an occasional cold start is still possible.
+- **Quotas:** this uses about 465 of Render's 750 free instance hours a month. An awake worker also polls Redis, so `apps/ai-worker/src/queue/consumer.ts` sets long polling intervals to stay within Upstash's free quota. Check the Upstash usage page after the first week.
+
+## 14. Ongoing
 
 - **GitHub Dependabot alerts:** Settings → Security → enable, to catch new vulnerabilities between CI runs (CI's `npm audit --audit-level=critical` only runs on push/PR).
 - **Monitoring:** Render and Vercel both have basic uptime/log dashboards built in; Sentry (if configured) catches application errors. UptimeRobot or similar for external uptime pings is the next step if you want alerting beyond that.

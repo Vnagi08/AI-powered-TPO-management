@@ -26,3 +26,6 @@ export function demoHourlyLimit(limit: number, action: string) {
     },
   });
 }
+
+/** One instance on purpose: screening a job and rescoring an applicant count toward the same cap. */
+export const demoScreeningLimit = demoHourlyLimit(5, "AI screening");
