@@ -1,5 +1,6 @@
 import type { ResumeData, ResumeScore, ScreenApplicationJobData } from "@tpo/shared";
 import { AiScreeningResult, Application, Job, Resume } from "@tpo/db";
+import { SCORING_PROMPT_VERSION } from "../../ai/prompts/scoring-rubric.v2.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../config/logger.js";
 import { scoreResumeAgainstJob } from "../../pipeline/scoring/scoreResumeAgainstJob.js";
@@ -62,7 +63,7 @@ export async function processScreenApplication(data: ScreenApplicationJobData): 
     resumeId: resume._id,
     ...score,
     modelUsed: env.DRY_RUN ? "dry-run-fixture" : env.AI_SCREENING_MODEL,
-    promptVersion: "v1",
+    promptVersion: SCORING_PROMPT_VERSION,
   });
 
   application.set("aiScreeningResultId", result._id);
