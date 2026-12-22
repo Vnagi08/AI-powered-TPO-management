@@ -18,7 +18,7 @@ packages/
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 26 (see `.nvmrc`)
 - Docker (for local MongoDB + Redis) — or point at your own MongoDB/Redis instances
 - A Gemini API key (only needed to run `ai-worker` for real; see `DRY_RUN` below) — get one free at aistudio.google.com/apikey
 
@@ -80,11 +80,13 @@ npm run build
 
 Builds `packages/shared` and `packages/db` first (both apps depend on their compiled output), then `apps/server`, `apps/ai-worker`, and `apps/client` in order. Each app's `package.json` has its own `start` script for its deployed environment — see ARCHITECTURE.md §10 for the Vercel/Render/Atlas deployment layout.
 
-## Type-checking / CI
+## Tests, linting and CI
 
 ```bash
 npm run typecheck   # all workspaces
+npm run lint        # ESLint
+npm test            # Vitest, with an in-memory MongoDB (downloaded on first run; no Docker)
 npm run build       # full production build, same as CI
 ```
 
-`.github/workflows/ci.yml` runs both on every PR.
+`.github/workflows/ci.yml` runs all of these on every PR.

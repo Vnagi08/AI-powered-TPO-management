@@ -1,8 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 
-// Express 4 doesn't forward rejected promises from async handlers to error
-// middleware on its own — this wrapper is what makes `throw new AppError(...)`
-// inside an async controller actually reach errorHandler.ts.
+// Forwards rejected promises to errorHandler.ts. Express 5 also does this itself; the
+// wrapper stays because it types handlers as returning Promise<void>.
 export function asyncHandler(
   fn: (req: Request, res: Response, next: NextFunction) => Promise<void>,
 ): RequestHandler {

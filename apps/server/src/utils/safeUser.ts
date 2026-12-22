@@ -1,4 +1,3 @@
-import type { HydratedDocument } from "mongoose";
 import type { UserRole } from "@tpo/shared";
 
 export interface SafeUser {
@@ -12,7 +11,7 @@ export interface SafeUser {
 
 // Never leak passwordHash / tokens to the client — this is the one shape auth
 // responses are allowed to return.
-export function toSafeUser(user: HydratedDocument<any>): SafeUser {
+export function toSafeUser(user: Omit<SafeUser, "id"> & { _id: { toString(): string } }): SafeUser {
   return {
     id: user._id.toString(),
     email: user.email,

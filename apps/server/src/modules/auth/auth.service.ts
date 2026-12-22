@@ -133,7 +133,7 @@ export async function logout(presentedToken: string | undefined): Promise<void> 
   if (!presentedToken) return;
   try {
     const payload = verifyRefreshToken(presentedToken);
-    await User.findByIdAndUpdate(payload.sub, { refreshTokenHash: undefined });
+    await User.findByIdAndUpdate(payload.sub, { $unset: { refreshTokenHash: "" } });
   } catch {
     // Already invalid/expired — nothing to revoke.
   }

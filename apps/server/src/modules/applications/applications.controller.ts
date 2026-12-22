@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { ApplyToJobInput, UpdateApplicationStatusInput } from "@tpo/shared";
 import { getRecruiterCompanyId } from "../recruiters/recruiters.service.js";
+import { getParam } from "../../utils/params.js";
 import * as applicationsService from "./applications.service.js";
 
 /** null return means "no restriction" (tpo_admin); otherwise the recruiter's own companyId. */
@@ -11,7 +12,7 @@ async function resolveCompanyScope(req: Request): Promise<string | null> {
 
 export async function applyToJobHandler(req: Request, res: Response): Promise<void> {
   const { resumeId } = req.body as ApplyToJobInput;
-  const application = await applicationsService.applyToJob(req.params.id!, req.user!.id, resumeId);
+  const application = await applicationsService.applyToJob(getParam(req, "id"), req.user!.id, resumeId);
   res.status(201).json({ application });
 }
 
@@ -22,20 +23,20 @@ export async function listMyApplicationsHandler(req: Request, res: Response): Pr
 
 export async function listApplicantsForJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const applications = await applicationsService.listApplicantsForJob(req.params.id!, companyId);
+  const applications = await applicationsService.listApplicantsForJob(getParam(req, "id"), companyId);
   res.json({ applications });
 }
 
 export async function screenJobHandler(req: Request, res: Response): Promise<void> {
   const companyId = await resolveCompanyScope(req);
-  const result = await applicationsService.triggerScreeningForJob(req.params.id!, companyId);
+  const result = await applicationsService.triggerScreeningForJob(getParam(req, "id"), companyId);
   res.status(202).json(result);
 }
 
 export async function getAiResultHandler(req: Request, res: Response): Promise<void> {
   const role = req.user!.role as "student" | "recruiter" | "tpo_admin";
   const companyId = role === "recruiter" ? await getRecruiterCompanyId(req.user!.id) : null;
-  const result = await applicationsService.getAiResult(req.params.id!, {
+  const result = await applicationsService.getAiResult(getParam(req, "id"), {
     userId: req.user!.id,
     role,
     companyId,
@@ -49,7 +50,7 @@ export async function updateApplicationStatusHandler(req: Request, res: Response
   const companyId = role === "recruiter" ? await getRecruiterCompanyId(req.user!.id) : null;
 
   const application = await applicationsService.updateApplicationStatus(
-    req.params.id!,
+    getParam(req, "id"),
     { userId: req.user!.id, role, companyId },
     status,
     note,

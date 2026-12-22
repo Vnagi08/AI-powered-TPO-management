@@ -29,10 +29,11 @@ export default function VerifyEmailPage() {
   useEffect(() => {
     const tokenFromUrl = searchParams.get("token");
     if (tokenFromUrl) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off request on mount; its loading state costs one extra render
       void verify(tokenFromUrl);
     }
     // Only run once on mount, off the URL's initial token — not on every searchParams change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   }, []);
 
   if (status === "success") {

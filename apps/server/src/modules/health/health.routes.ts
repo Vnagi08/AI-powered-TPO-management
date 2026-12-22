@@ -10,7 +10,7 @@ healthRouter.get("/", (_req, res) => {
 
 healthRouter.get("/ready", async (_req, res) => {
   const dbState = mongoose.connection.readyState; // 1 = connected
-  let redisOk = false;
+  let redisOk: boolean;
   try {
     redisOk = (await redisConnection.ping()) === "PONG";
   } catch {
