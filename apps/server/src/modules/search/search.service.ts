@@ -46,23 +46,40 @@ async function attachStudentInfo(
   });
 }
 
+// Each 3072-dim embedding is ~24 KB once loaded, so this bounds a fallback search to
+// roughly 25 MB of vectors on the small instance the API shares with the worker.
+const MAX_BRUTE_FORCE_RESUMES = 1000;
+
 /**
- * Brute-force cosine similarity over every embedded resume — used whenever
- * $vectorSearch isn't available (local MongoDB / mongodb-memory-server have no
+ * Brute-force cosine similarity over the newest MAX_BRUTE_FORCE_RESUMES embedded
+ * resumes — used whenever $vectorSearch isn't available (local MongoDB / mongodb-memory-server have no
  * such aggregation stage; only Atlas M10+ with a configured vector index does).
- * Fine at this scale (hundreds–low thousands of resumes); Atlas is what makes
- * this scale further. See ARCHITECTURE.md §7.5.
+ * Older resumes beyond the cap are not searched; Atlas is what makes this scale
+ * further. See ARCHITECTURE.md §7.5.
  */
 async function bruteForceSearch(queryEmbedding: number[], limit: number): Promise<ResumeSearchHit[]> {
-  const resumes = await Resume.find({ embedding: { $exists: true, $ne: [] } }).select("+embedding");
+  // Load only the fields used below, as plain objects. Sorting on _id (creation order)
+  // uses the default index, so MongoDB never sorts these large documents in memory.
+  const resumes = await Resume.find({ embedding: { $exists: true, $ne: [] } })
+    .select("studentId originalFilename parsedData.skills +embedding")
+    .sort({ _id: -1 })
+    .limit(MAX_BRUTE_FORCE_RESUMES)
+    .lean();
+
+  if (resumes.length === MAX_BRUTE_FORCE_RESUMES) {
+    logger.warn(
+      { cap: MAX_BRUTE_FORCE_RESUMES },
+      "Brute-force search hit its resume cap — older resumes may be missing from results",
+    );
+  }
 
   const scored = resumes
     .map((resume) => ({
       resumeId: resume._id.toString(),
-      studentId: resume.get("studentId").toString(),
-      originalFilename: resume.get("originalFilename"),
-      skills: resume.get("parsedData")?.skills ?? [],
-      score: cosineSimilarity(queryEmbedding, resume.get("embedding")),
+      studentId: resume.studentId.toString(),
+      originalFilename: resume.originalFilename,
+      skills: resume.parsedData?.skills ?? [],
+      score: cosineSimilarity(queryEmbedding, resume.embedding ?? []),
     }))
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);

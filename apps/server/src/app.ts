@@ -19,7 +19,6 @@ import { recruitersRouter } from "./modules/recruiters/recruiters.routes.js";
 import { companiesRouter } from "./modules/companies/companies.routes.js";
 import { jobsRouter } from "./modules/jobs/jobs.routes.js";
 import { applicationsRouter } from "./modules/applications/applications.routes.js";
-import { resumesRouter } from "./modules/resumes/resumes.routes.js";
 import { searchRouter } from "./modules/search/search.routes.js";
 import { analyticsRouter } from "./modules/analytics/analytics.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
@@ -81,8 +80,11 @@ export function createApp(): Express {
   });
 
   // Dev-only local-disk fallback for resume files when Cloudinary isn't configured
-  // (see config/storage.ts). In production this directory is never written to.
-  app.use("/uploads", express.static(UPLOADS_DIR));
+  // (see config/storage.ts). Never served in production: this route has no auth, and
+  // resumes contain PII — production must have CLOUDINARY_* set.
+  if (!isProd) {
+    app.use("/uploads", express.static(UPLOADS_DIR));
+  }
 
   // Unversioned — for Render/uptime-monitor health probes.
   app.use("/health", healthRouter);
@@ -96,7 +98,6 @@ export function createApp(): Express {
   app.use("/api/v1/companies", companiesRouter);
   app.use("/api/v1/jobs", jobsRouter);
   app.use("/api/v1/applications", applicationsRouter);
-  app.use("/api/v1/resumes", resumesRouter);
   app.use("/api/v1/search", searchRouter);
   app.use("/api/v1/analytics", analyticsRouter);
   app.use("/api/v1/notifications", notificationsRouter);

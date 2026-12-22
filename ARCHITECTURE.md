@@ -140,7 +140,6 @@ ai-tpo-management-system/
 │   │   │   │   ├── users/
 │   │   │   │   ├── jobs/
 │   │   │   │   ├── applications/
-│   │   │   │   ├── resumes/
 │   │   │   │   ├── analytics/
 │   │   │   │   └── notifications/
 │   │   │   ├── middleware/          # auth, rbac, error handler, rate limiter, validate(zodSchema)
@@ -164,7 +163,7 @@ ai-tpo-management-system/
 │       │   │   └── search/          # Atlas Vector Search query builder
 │       │   ├── ai/
 │       │   │   ├── clients/         # geminiClient.ts, embeddingClient.ts (only place @google/genai is imported)
-│       │   │   └── prompts/         # versioned prompt templates (scoring-rubric.v1.ts, ...)
+│       │   │   └── prompts/         # versioned prompt templates (scoring-rubric.v2.ts, ...)
 │       │   ├── utils/
 │       │   └── worker.ts            # Entry point — starts BullMQ consumers, no HTTP server
 │       └── package.json
@@ -391,7 +390,7 @@ Respond with ONLY a JSON object matching exactly this shape: { "skills": string[
 export async function extractResumeData(resumeText: string) {
   const response = await gemini.models.generateContent({
     model: "gemini-3.6-flash",
-    contents: resumeText,
+    contents: wrapUntrustedResume(resumeText), // delimits untrusted input, see untrustedResume.ts
     config: { systemInstruction: EXTRACTION_SYSTEM_PROMPT, responseMimeType: "application/json" },
   });
   const result = ResumeDataSchema.safeParse(JSON.parse(response.text ?? ""));
@@ -407,12 +406,13 @@ Same JSON-mode + Zod pattern, scoring one resume against one job description:
 // apps/ai-worker/src/pipeline/scoring/scoreResumeAgainstJob.ts
 import { ScoreSchema } from "@tpo/shared/schemas/ai";        // same schema server reads results with
 import { gemini } from "../../ai/clients/geminiClient";
-import { SCORING_RUBRIC_PROMPT } from "../../ai/prompts/scoring-rubric.v1";
+import { SCORING_RUBRIC_PROMPT } from "../../ai/prompts/scoring-rubric.v2";
+import { wrapUntrustedResume } from "../../ai/prompts/untrustedResume";
 
 export async function scoreResumeAgainstJob(jdText: string, resumeParsed: object) {
   const response = await gemini.models.generateContent({
     model: "gemini-3.6-flash",
-    contents: `Job Description:\n${jdText}\n\nCandidate Resume Data:\n${JSON.stringify(resumeParsed)}`,
+    contents: `Job Description:\n${jdText}\n\nCandidate Resume Data:\n${wrapUntrustedResume(JSON.stringify(resumeParsed))}`,
     config: {
       systemInstruction: `${SCORING_RUBRIC_PROMPT}\n\nRespond with ONLY a JSON object matching this shape: { "matchScore": number, ... }`,
       responseMimeType: "application/json",
