@@ -29,12 +29,19 @@ export function Layout({ children }: { children: ReactNode }) {
   const links = user ? NAV_LINKS[user.role] : [];
 
   async function handleLogout() {
+    // Demo visitors usually want to try another role next, and those buttons are on the home page.
+    // Leave first: once the session ends, ProtectedRoute redirects to /login by itself.
+    navigate(user?.isDemo ? "/" : "/login");
     await logout();
-    navigate("/login");
   }
 
   return (
     <div className="min-h-screen bg-slate-100">
+      {user?.isDemo && (
+        <p className="bg-amber-100 px-4 py-1.5 text-center text-xs font-medium text-amber-900">
+          Demo data — resets periodically
+        </p>
+      )}
       <header className="border-b border-slate-300 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-6">

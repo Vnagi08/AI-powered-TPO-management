@@ -93,8 +93,13 @@ export default function JobApplicantsPage() {
             <div key={app.id} className="p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm text-slate-900">Applicant {app.studentId}</p>
+                  <p className="text-sm font-medium text-slate-900">
+                    {typeof app.studentId === "string" ? `Applicant ${app.studentId}` : app.studentId?.fullName}
+                  </p>
                   <p className="text-xs text-slate-400">
+                    {typeof app.studentId === "object" &&
+                      app.studentId &&
+                      `${app.studentId.department} · Batch ${app.studentId.batchYear} · `}
                     status: {app.status} · applied {new Date(app.createdAt).toLocaleDateString()}
                   </p>
                 </div>

@@ -8,6 +8,8 @@ const notificationSchema = new Schema(
     body: { type: String, required: true },
     isRead: { type: Boolean, default: false },
     meta: { type: Schema.Types.Mixed },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

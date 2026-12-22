@@ -15,6 +15,11 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const demoLoginSchema = z.object({
+  role: z.enum(["student", "recruiter", "tpo_admin"]),
+});
+export type DemoLoginInput = z.infer<typeof demoLoginSchema>;
+
 export const verifyEmailSchema = z.object({
   token: z.string().min(1),
 });

@@ -18,7 +18,8 @@ export async function upsertRecruiterProfile(userId: string, input: RecruiterPro
   if (!user) {
     throw new AppError(404, "User not found");
   }
-  if (!company) {
+  // Demo users can't reach this, so a demo company is never a valid choice.
+  if (!company || company.get("isDemo")) {
     throw new AppError(400, "No such company — ask a TPO admin to add it first");
   }
 

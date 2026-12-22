@@ -6,9 +6,9 @@ export async function createNotification(
   type: string,
   title: string,
   body: string,
-  meta?: Record<string, unknown>,
+  isDemo = false,
 ) {
-  return Notification.create({ userId, type, title, body, meta });
+  return Notification.create({ userId, type, title, body, ...(isDemo && { isDemo }) });
 }
 
 export async function listNotifications(userId: string) {

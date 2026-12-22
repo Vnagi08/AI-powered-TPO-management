@@ -20,6 +20,8 @@ const aiScreeningResultSchema = new Schema(
       input: Number,
       output: Number,
     },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

@@ -7,4 +7,5 @@ export interface AuthUser {
   role: UserRole;
   isEmailVerified: boolean;
   status: string;
+  isDemo: boolean;
 }

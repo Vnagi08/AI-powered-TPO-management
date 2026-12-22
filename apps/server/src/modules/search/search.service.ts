@@ -1,6 +1,7 @@
 import { Resume, StudentProfile } from "@tpo/db";
 import { embedQuery } from "../../ai/geminiClient.js";
 import { logger } from "../../config/logger.js";
+import { demoFilter } from "../../utils/demo.js";
 
 export interface ResumeSearchHit {
   resumeId: string;
@@ -12,6 +13,8 @@ export interface ResumeSearchHit {
 }
 
 function cosineSimilarity(a: number[], b: number[]): number {
+  // Vectors from different models can't be compared (e.g. fixture vs Gemini embeddings).
+  if (a.length !== b.length) return 0;
   let dot = 0;
   let normA = 0;
   let normB = 0;
@@ -57,10 +60,14 @@ const MAX_BRUTE_FORCE_RESUMES = 1000;
  * Older resumes beyond the cap are not searched; Atlas is what makes this scale
  * further. See ARCHITECTURE.md §7.5.
  */
-async function bruteForceSearch(queryEmbedding: number[], limit: number): Promise<ResumeSearchHit[]> {
+async function bruteForceSearch(
+  queryEmbedding: number[],
+  limit: number,
+  isDemo: boolean,
+): Promise<ResumeSearchHit[]> {
   // Load only the fields used below, as plain objects. Sorting on _id (creation order)
   // uses the default index, so MongoDB never sorts these large documents in memory.
-  const resumes = await Resume.find({ embedding: { $exists: true, $ne: [] } })
+  const resumes = await Resume.find({ ...demoFilter(isDemo), embedding: { $exists: true, $ne: [] } })
     .select("studentId originalFilename parsedData.skills +embedding")
     .sort({ _id: -1 })
     .limit(MAX_BRUTE_FORCE_RESUMES)
@@ -87,6 +94,11 @@ async function bruteForceSearch(queryEmbedding: number[], limit: number): Promis
   return attachStudentInfo(scored);
 }
 
+// Demo resumes share the vector index, so fetch a few extra and drop them afterwards.
+// Filtering inside $vectorSearch would need isDemo added to the Atlas index definition.
+const DEMO_RESUME_ALLOWANCE = 50;
+
+/** For real users only — demo searches use bruteForceSearch over the small demo set. */
 async function atlasVectorSearch(queryEmbedding: number[], limit: number): Promise<ResumeSearchHit[]> {
   const results = await Resume.aggregate([
     {
@@ -94,10 +106,12 @@ async function atlasVectorSearch(queryEmbedding: number[], limit: number): Promi
         index: "resume_embedding_index",
         path: "embedding",
         queryVector: queryEmbedding,
-        numCandidates: limit * 10,
-        limit,
+        numCandidates: (limit + DEMO_RESUME_ALLOWANCE) * 10,
+        limit: limit + DEMO_RESUME_ALLOWANCE,
       },
     },
+    { $match: demoFilter(false) },
+    { $limit: limit },
     {
       $project: {
         resumeId: { $toString: "$_id" },
@@ -112,8 +126,11 @@ async function atlasVectorSearch(queryEmbedding: number[], limit: number): Promi
   return attachStudentInfo(results as Omit<ResumeSearchHit, "student">[]);
 }
 
-export async function searchResumes(query: string, limit = 10): Promise<ResumeSearchHit[]> {
+export async function searchResumes(query: string, limit: number, isDemo: boolean): Promise<ResumeSearchHit[]> {
   const queryEmbedding = await embedQuery(query);
+  if (isDemo) {
+    return bruteForceSearch(queryEmbedding, limit, true);
+  }
 
   try {
     const atlasResults = await atlasVectorSearch(queryEmbedding, limit);
@@ -127,9 +144,9 @@ export async function searchResumes(query: string, limit = 10): Promise<ResumeSe
       return atlasResults;
     }
     logger.info("Atlas $vectorSearch returned no results — falling back to brute-force search");
-    return await bruteForceSearch(queryEmbedding, limit);
+    return await bruteForceSearch(queryEmbedding, limit, false);
   } catch (err) {
     logger.warn({ err }, "Atlas $vectorSearch threw — falling back to brute-force search");
-    return bruteForceSearch(queryEmbedding, limit);
+    return bruteForceSearch(queryEmbedding, limit, false);
   }
 }

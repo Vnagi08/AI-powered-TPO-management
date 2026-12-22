@@ -20,6 +20,8 @@ const applicationSchema = new Schema(
     // Unset until screening is first requested. Separate from status, which tracks hiring progress.
     screeningStatus: { type: String, enum: ["pending", "done", "failed"] },
     screeningError: { type: String },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: true },
 );

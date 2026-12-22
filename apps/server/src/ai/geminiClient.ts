@@ -34,6 +34,17 @@ const gemini = env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: env.GEMINI_API_KEY
  * ARCHITECTURE.md §4/§14): GEMINI_API_KEY here is embeddings-only usage.
  */
 export async function embedQuery(text: string): Promise<number[]> {
+  return embed(text, "RETRIEVAL_QUERY");
+}
+
+/** Used only by the demo seed script; real resumes are embedded by apps/ai-worker. */
+export async function embedDocument(text: string): Promise<number[]> {
+  return embed(text, "RETRIEVAL_DOCUMENT");
+}
+
+export const usesFixtureEmbeddings = gemini === null;
+
+async function embed(text: string, taskType: "RETRIEVAL_QUERY" | "RETRIEVAL_DOCUMENT"): Promise<number[]> {
   if (!gemini) {
     return fixtureEmbedding(text);
   }
@@ -41,7 +52,7 @@ export async function embedQuery(text: string): Promise<number[]> {
   const response = await gemini.models.embedContent({
     model: env.GEMINI_EMBEDDING_MODEL,
     contents: text,
-    config: { taskType: "RETRIEVAL_QUERY" },
+    config: { taskType },
   });
 
   const embedding = response.embeddings?.[0]?.values;

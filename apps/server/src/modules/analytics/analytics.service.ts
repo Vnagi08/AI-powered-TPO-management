@@ -1,13 +1,16 @@
 import { Application, Job, StudentProfile } from "@tpo/db";
+import { demoFilter } from "../../utils/demo.js";
 
 const FUNNEL_STAGES = ["applied", "screening", "shortlisted", "interview", "offered"] as const;
 
-export async function getPlacementStats() {
-  const totalStudents = await StudentProfile.countDocuments();
-  const placedStudents = await StudentProfile.countDocuments({ placementStatus: "placed" });
-  const totalApplications = await Application.countDocuments();
+export async function getPlacementStats(isDemo: boolean) {
+  const scope = demoFilter(isDemo);
+  const totalStudents = await StudentProfile.countDocuments(scope);
+  const placedStudents = await StudentProfile.countDocuments({ ...scope, placementStatus: "placed" });
+  const totalApplications = await Application.countDocuments(scope);
 
   const byDepartmentRaw = await StudentProfile.aggregate([
+    { $match: scope },
     {
       $group: {
         _id: "$department",
@@ -47,8 +50,8 @@ export async function getRecruiterFunnel(recruiterUserId: string) {
   return FUNNEL_STAGES.map((stage) => ({ stage, count: countByStatus.get(stage) ?? 0 }));
 }
 
-export async function getDepartmentStats(department: string) {
-  const students = await StudentProfile.find({ department });
+export async function getDepartmentStats(department: string, isDemo: boolean) {
+  const students = await StudentProfile.find({ department, ...demoFilter(isDemo) });
   const total = students.length;
   const placed = students.filter((s) => s.get("placementStatus") === "placed").length;
   const studentIds = students.map((s) => s._id);

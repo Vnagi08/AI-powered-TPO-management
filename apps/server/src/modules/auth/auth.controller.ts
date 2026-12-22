@@ -1,5 +1,6 @@
 import type { CookieOptions, Request, Response } from "express";
 import type {
+  DemoLoginInput,
   ForgotPasswordInput,
   LoginInput,
   RegisterInput,
@@ -50,6 +51,12 @@ export async function verifyEmailHandler(req: Request, res: Response): Promise<v
 export async function loginHandler(req: Request, res: Response): Promise<void> {
   const input = req.body as LoginInput;
   const { accessToken, refreshToken, user } = await authService.login(input);
+  setRefreshCookie(res, refreshToken);
+  res.json({ accessToken, user });
+}
+
+export async function demoLoginHandler(req: Request, res: Response): Promise<void> {
+  const { accessToken, refreshToken, user } = await authService.demoLogin(req.body as DemoLoginInput);
   setRefreshCookie(res, refreshToken);
   res.json({ accessToken, user });
 }

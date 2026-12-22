@@ -67,7 +67,8 @@ export interface ApplicationRecord {
   // Populated to { id, title } on /applications/me; a plain id string elsewhere
   // (e.g. the recruiter's applicant list, which doesn't need the job's own title).
   jobId: string | { id: string; title: string };
-  studentId: string;
+  // Populated on the recruiter's applicant list; a plain id string elsewhere.
+  studentId: string | { id: string; fullName: string; department: string; batchYear: number };
   resumeId: string;
   status: string;
   createdAt: string;

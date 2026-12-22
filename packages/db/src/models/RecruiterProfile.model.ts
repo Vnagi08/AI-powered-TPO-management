@@ -6,6 +6,8 @@ const recruiterProfileSchema = new Schema(
     companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true, index: true },
     designation: { type: String },
     isCompanyAdmin: { type: Boolean, default: false },
+    // Set only on demo data — see apps/server/src/utils/demo.ts.
+    isDemo: { type: Boolean },
   },
   { timestamps: true },
 );

@@ -31,6 +31,12 @@ export async function loginRequest(payload: LoginPayload): Promise<AuthUser> {
   return data.user;
 }
 
+export async function demoLoginRequest(role: UserRole): Promise<AuthUser> {
+  const { data } = await apiClient.post<AuthResponse>("/auth/demo-login", { role });
+  setAccessToken(data.accessToken);
+  return data.user;
+}
+
 /** Attempts a silent refresh using the httpOnly cookie. Never throws — returns null on failure. */
 export async function refreshRequest(): Promise<AuthUser | null> {
   try {
